@@ -77,14 +77,16 @@ def analyze(tasks: list[ScheduledTask], day_start: str, day_end: str) -> tuple[l
         warnings.append(PlanWarning(level="warning", text=(
             "Майже немає часу на відпочинок. Навіть 20–30 хвилин без справ допомагають не вигоріти.")))
 
-    # 5. Розумове навантаження (без подвійного рахунку вкладених справ)
+    # 5. Розумове навантаження: хвилина рахується, лише якщо в цей час немає легшої справи
+    #    (обід усередині робочого дня — не розумова праця)
     span = eff_end - eff_start
-    busy_high = [False] * span
+    lightest = [None] * span
     for t, s, e in items:
-        if t.load == "high":
-            for m in range(s - eff_start, e - eff_start):
-                busy_high[m] = True
-    high_min = sum(busy_high)
+        act = _activity(t)
+        for m in range(max(s, eff_start) - eff_start, min(e, eff_end) - eff_start):
+            if lightest[m] is None or ACTIVITY_PRIORITY.index(act) < ACTIVITY_PRIORITY.index(lightest[m]):
+                lightest[m] = act
+    high_min = sum(1 for a in lightest if a == "high")
     if high_min >= 10 * 60:
         warnings.append(PlanWarning(level="critical", text=(
             f"Розумової праці {_fmt_hours(high_min)} — це дуже виснажливо. Подумай, що можна перенести.")))

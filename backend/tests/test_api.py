@@ -269,3 +269,35 @@ def test_splitting_light_task_into_gaps():
     assert [p.title for p in parts] == ["Прибирання (1/2)", "Прибирання (2/2)"]
     assert parts[0].start == "08:00" and parts[1].start == "12:00"
     assert not any(p.compressed for p in parts)
+
+
+def test_compression_gives_time_back_when_free_time_exists():
+    """Регресія з оцінки AI (приклад 2): курсова не має лишатися 15 хв при годині вільного часу."""
+    tasks = [
+        ExtractedTask(title="Пари", duration_min=1, type="fixed", load="high", category="study",
+                      fixed_start="08:30", fixed_end="15:00"),
+        ExtractedTask(title="Робота", duration_min=1, type="fixed", load="high", category="work",
+                      fixed_start="16:00", fixed_end="21:00"),
+        ExtractedTask(title="Курсова робота", duration_min=180, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Лабораторна робота", duration_min=90, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Прибирання", duration_min=40, type="flexible", load="medium", category="chores", priority=2),
+        ExtractedTask(title="Спортзал", duration_min=60, type="flexible", load="medium", category="leisure", priority=3),
+    ]
+    res = build_schedule(tasks, "07:30", "23:00")
+    compressed = [t for t in res.tasks if t.compressed]
+    long_free = [t for t in res.tasks if t.category == "free"
+                 and to_minutes(t.end) - to_minutes(t.start) >= 30]
+    assert not (compressed and long_free)  # або нічого не скорочено, або вільного часу вже немає
+    def total(name):
+        return sum(to_minutes(t.end) - to_minutes(t.start) for t in res.tasks if t.title.startswith(name))
+    assert total("Курсова") > 15
+
+
+def test_lunch_inside_work_is_not_mental_work():
+    tasks = [_task("Робота", "10:00", "19:00", "high", "work", "fixed"),
+             _task("Обід", "13:00", "14:00", "low", "food", "fixed"),
+             _task("Лабораторна", "20:00", "21:30", "high", "study"),
+             _task("Вечеря", "19:30", "20:00", "low", "food")]
+    body = client.post("/api/analyze", json={"day_start": "07:30", "day_end": "23:30", "tasks": tasks}).json()
+    texts = " ".join(w["text"] for w in body["warnings"])
+    assert "9 год 30 хв" in texts  # 8 год роботи без обіду + 1,5 год лабораторної

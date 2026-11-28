@@ -264,6 +264,20 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
                 factors[i] = NEXT_FACTOR[factors[i]]
         placed, failed = _attempt(fixed, flexible, factors, start, end)
 
+    # Скорочення могло звільнити більше часу, ніж треба: повертаємо тривалість, поки все вміщається,
+    # починаючи з найважливіших справ (інакше курсова лишається 15 хв при годині вільного часу)
+    if not failed and any(f < 1 for f in factors):
+        for i in sorted(range(len(flexible)), key=lambda k: flexible[k].priority):
+            for factor in (1.0, 0.75, 0.5):
+                if factor <= factors[i]:
+                    break
+                trial = factors.copy()
+                trial[i] = factor
+                trial_placed, trial_failed = _attempt(fixed, flexible, trial, start, end)
+                if not trial_failed:
+                    factors, placed = trial, trial_placed
+                    break
+
     # Не вмістилося навіть після скорочення — ставимо після кінця дня, рішення за користувачем
     cursor = max([end] + [s.end for s in placed])
     for i in failed:
