@@ -117,11 +117,14 @@ def _min_duration(task: ExtractedTask) -> int:
     return min(task.duration_min, MIN_BY_CATEGORY.get(task.category, MIN_COMPRESSED))
 
 
-def _shrink(task: ExtractedTask, factor: float) -> ExtractedTask:
+def _scaled(task: ExtractedTask, factor: float) -> int:
     if factor >= 1:
-        return task
-    new = max(_min_duration(task), int(round(task.duration_min * factor / 5)) * 5)
-    return task.model_copy(update={"duration_min": new}) if new < task.duration_min else task
+        return task.duration_min
+    return min(task.duration_min, max(_min_duration(task), int(round(task.duration_min * factor / 5)) * 5))
+
+
+def _with_duration(task: ExtractedTask, duration: int) -> ExtractedTask:
+    return task if duration == task.duration_min else task.model_copy(update={"duration_min": duration})
 
 
 def _infer_dependencies(tasks: list[ExtractedTask]) -> list[ExtractedTask]:
@@ -204,13 +207,13 @@ def _place_split(task: ExtractedTask, placed: list[_Slot], day_start: int, day_e
     return True
 
 
-def _attempt(fixed: list[_Slot], flexible: list[ExtractedTask], factors: list[float],
+def _attempt(fixed: list[_Slot], flexible: list[ExtractedTask], durations: list[int],
              start: int, end: int) -> tuple[list[_Slot], list[int]]:
     placed = [_Slot(s.start, s.end, s.load, s.kind, s.title, s.category) for s in fixed]
     ends: dict[str, int] = {}
     failed = []
     for i, task in enumerate(flexible):
-        shrunk = _shrink(task, factors[i])
+        shrunk = _with_duration(task, durations[i])
         not_before = ends.get((task.after or "").lower(), 0)
         before = len(placed)
         if task.category in SPLITTABLE and task.load != "high":
@@ -244,7 +247,11 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
     ]
     flexible = _order(_infer_dependencies([t for t in extracted if t.type == "flexible"]))
     factors = [1.0] * len(flexible)
-    placed, failed = _attempt(fixed, flexible, factors, start, end)
+
+    def durations() -> list[int]:
+        return [_scaled(t, f) for t, f in zip(flexible, factors)]
+
+    placed, failed = _attempt(fixed, flexible, durations(), start, end)
 
     # Скорочуємо лише справи, що претендують на той самий проміжок, що й невлізлі, — найменш важливі першими
     for _ in range(4 * len(flexible) + 1):
@@ -253,7 +260,7 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
         failed_windows = [_window(flexible[i], start, end) for i in failed]
         candidates = [
             i for i, t in enumerate(flexible)
-            if factors[i] > 0 and _shrink(t, 0.0).duration_min < t.duration_min
+            if factors[i] > 0 and _min_duration(t) < t.duration_min
             and any(lo < _window(t, start, end)[1] and _window(t, start, end)[0] < hi for lo, hi in failed_windows)
         ]
         if not candidates:
@@ -262,26 +269,29 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
         for i in candidates:
             if flexible[i].priority == least_important:
                 factors[i] = NEXT_FACTOR[factors[i]]
-        placed, failed = _attempt(fixed, flexible, factors, start, end)
+        placed, failed = _attempt(fixed, flexible, durations(), start, end)
 
-    # Скорочення могло звільнити більше часу, ніж треба: повертаємо тривалість, поки все вміщається,
-    # починаючи з найважливіших справ (інакше курсова лишається 15 хв при годині вільного часу)
-    if not failed and any(f < 1 for f in factors):
-        for i in sorted(range(len(flexible)), key=lambda k: flexible[k].priority):
-            for factor in (1.0, 0.75, 0.5):
-                if factor <= factors[i]:
-                    break
-                trial = factors.copy()
-                trial[i] = factor
-                trial_placed, trial_failed = _attempt(fixed, flexible, trial, start, end)
-                if not trial_failed:
-                    factors, placed = trial, trial_placed
-                    break
+    # Скорочення могло звільнити більше часу, ніж треба: повертаємо по 15 хв, поки все вміщається.
+    # Спершу важливіші справи (по колу, щоб курсова й лабораторна росли разом), потім менш важливі.
+    current = durations()
+    if not failed and any(d < t.duration_min for d, t in zip(current, flexible)):
+        for priority in sorted({t.priority for t in flexible}):
+            grew = True
+            while grew:
+                grew = False
+                for i, t in enumerate(flexible):
+                    if t.priority != priority or current[i] >= t.duration_min:
+                        continue
+                    trial = current.copy()
+                    trial[i] = min(t.duration_min, current[i] + 15)
+                    trial_placed, trial_failed = _attempt(fixed, flexible, trial, start, end)
+                    if not trial_failed:
+                        current, placed, grew = trial, trial_placed, True
 
     # Не вмістилося навіть після скорочення — ставимо після кінця дня, рішення за користувачем
     cursor = max([end] + [s.end for s in placed])
     for i in failed:
-        task = _shrink(flexible[i], factors[i])
+        task = _with_duration(flexible[i], current[i] if not failed else durations()[i])
         placed.append(_Slot(cursor, cursor + task.duration_min, task.load, "flexible", task.title,
                             task.category, flexible[i].duration_min, overflow=True, group=i))
         cursor += task.duration_min

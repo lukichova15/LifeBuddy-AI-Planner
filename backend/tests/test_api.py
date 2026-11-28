@@ -291,6 +291,35 @@ def test_compression_gives_time_back_when_free_time_exists():
     def total(name):
         return sum(to_minutes(t.end) - to_minutes(t.start) for t in res.tasks if t.title.startswith(name))
     assert total("Курсова") > 15
+    assert total("Курсова") >= total("Спортзал")  # важливіше отримує час першим
+
+
+def test_ai_overload_case_with_sleep_prep_gives_coursework_real_time():
+    """Регресія з повторної перевірки: як повертав Gemini, разом із підготовкою до сну о 22:20."""
+    tasks = [
+        ExtractedTask(title="Пари", duration_min=1, type="fixed", load="high", category="study",
+                      fixed_start="08:30", fixed_end="15:00"),
+        ExtractedTask(title="Робота", duration_min=1, type="fixed", load="high", category="work",
+                      fixed_start="16:00", fixed_end="21:00"),
+        ExtractedTask(title="Підготовка до сну", duration_min=20, type="flexible", load="low",
+                      category="hygiene", priority=1, earliest="22:20", deadline="23:00"),
+        ExtractedTask(title="Курсова робота", duration_min=180, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Прибирання", duration_min=40, type="flexible", load="medium", category="chores", priority=2),
+        ExtractedTask(title="Лабораторна робота", duration_min=90, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Спортзал", duration_min=60, type="flexible", load="medium", category="leisure", priority=3),
+    ]
+    res = build_schedule(tasks, "07:30", "23:00")
+    def total(name):
+        return sum(to_minutes(t.end) - to_minutes(t.start) for t in res.tasks if t.title.startswith(name))
+    assert total("Курсова") >= 45
+    assert total("Спортзал") <= total("Курсова")
+
+
+def test_unrequested_sleep_prep_is_dropped():
+    from app.routers.plan import _drop_unrequested
+    t = ExtractedTask(title="Підготовка до сну", duration_min=20, type="flexible", load="low")
+    assert _drop_unrequested([t], "пари, робота, 23:00 сон") == []
+    assert _drop_unrequested([t], "книга, підготовка до сну 23:30") == [t]
 
 
 def test_lunch_inside_work_is_not_mental_work():

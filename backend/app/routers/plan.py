@@ -50,6 +50,12 @@ def _resolve_day(req: PlanRequest, extraction: ExtractionResult) -> tuple[str, s
     return start, end
 
 
+def _drop_unrequested(tasks: list, message: str) -> list:
+    """Захист від вигаданих справ: AI схильний додавати «підготовку до сну», коли бачить час сну."""
+    text = message.lower()
+    return [t for t in tasks if not ("до сну" in t.title.lower() and "до сну" not in text)]
+
+
 def _dedupe(tasks: list) -> list:
     """AI іноді повторює справу, згадану двічі, — лишаємо перше входження."""
     seen, unique = set(), []
@@ -71,7 +77,7 @@ async def create_plan(req: PlanRequest, extractor: Extractor = Depends(get_extra
     started = time.perf_counter()
     extraction = await extractor.extract(req)
     day_start, day_end = _resolve_day(req, extraction)
-    tasks = _dedupe(extraction.tasks)
+    tasks = _dedupe(_drop_unrequested(extraction.tasks, req.message))
     if tasks:
         scheduled = build_schedule(tasks, day_start, day_end).tasks
         warnings, energy = analyze(scheduled, day_start, day_end)
