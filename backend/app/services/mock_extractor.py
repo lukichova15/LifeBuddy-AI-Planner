@@ -22,21 +22,23 @@ INFINITIVE = re.compile(r"\w+(?:ти|тись|тися)\b", re.IGNORECASE)
 MINUTES = re.compile(r"(\d{1,3})\s*хв", re.IGNORECASE)
 SINGLE_TIME = re.compile(r"(\d{1,2})[:.](\d{2})")
 
-# (ключові фрагменти, хвилини, навантаження, пріоритет, earliest). Порядок важливий: перше збігання перемагає.
+# (ключові фрагменти, хвилини, навантаження, пріоритет, earliest, категорія). Перше збігання перемагає.
 RULES = [
     # 1 — базові потреби (і відпочинок — LifeBuddy про боротьбу з вигоранням)
-    (("вечер",), 35, "low", 1, "18:00"),
-    (("поїсти", "снідан", "обід", "їжа"), 15, "low", 1, None),
-    (("дорог",), 20, "low", 1, None),
-    (("душ", "збори", "зібрат", "до сну"), 15, "low", 1, None),
-    (("відпоч",), 45, "low", 1, None),
+    (("вечер",), 35, "low", 1, "18:00", "food"),
+    (("поїсти", "снідан", "обід", "їжа"), 15, "low", 1, None, "food"),
+    (("дорог",), 20, "low", 1, None, "commute"),
+    (("душ", "збори", "зібрат", "до сну"), 15, "low", 1, None, "hygiene"),
+    (("відпоч",), 45, "low", 1, None, "rest"),
     # 2 — навчання, робота, побут
-    (("контрольн", "екзамен", "іспит", "лаб", "курсов", "підготув", "вчити", "вивчи", "навча", "реферат"), 90, "high", 2, None),
-    (("прибра", "прати", "помити", "приготу", "готувати", "посуд", "домашн"), 40, "medium", 2, None),
-    (("купити", "магазин", "продукт", "аптек", "пошт"), 30, "low", 2, None),
+    (("англ", "урок", "пара", "пари"), 90, "high", 2, None, "study"),
+    (("контрольн", "екзамен", "іспит", "лаб", "курсов", "підготув", "вчити", "вивчи", "навча", "реферат"), 90, "high", 2, None, "study"),
+    (("робот", "зустріч"), 60, "high", 2, None, "work"),
+    (("прибра", "прати", "помити", "приготу", "готувати", "посуд", "домашн"), 40, "medium", 2, None, "chores"),
+    (("купити", "магазин", "продукт", "аптек", "пошт"), 30, "low", 2, None, "chores"),
     # 3 — можна перенести
-    (("трену", "спорт", "зал", "біг", "пробіж"), 60, "medium", 3, None),
-    (("почитати", "читати", "книг", "подзвонити", "прогулян", "погуляти"), 30, "low", 3, None),
+    (("трену", "спорт", "зал", "біг", "пробіж"), 60, "medium", 3, None, "leisure"),
+    (("почитати", "читати", "книг", "подзвонити", "прогулян", "погуляти"), 30, "low", 3, None, "leisure"),
 ]
 FIXED_TITLES = (("пар", "Пари"), ("робот", "Робота"), ("зустріч", "Зустріч"))
 
@@ -63,9 +65,10 @@ def _fixed_task(fragment: str, m: re.Match) -> ExtractedTask | None:
     title = next((t for key, t in FIXED_TITLES if key in low), None)
     if title is None:
         title = _cap(FILLER.sub("", TIME_RANGE.sub("", fragment)).strip()) or "Зайнятий час"
+    rule = next((r for r in RULES if any(k in low for k in r[0])), None)
+    load, category = (rule[2], rule[5]) if rule else ("medium", "other")
     return ExtractedTask(
-        title=title, duration_min=60, type="fixed",
-        load="high" if title in ("Пари", "Робота") else "medium", priority=1,
+        title=title, duration_min=60, type="fixed", load=load, category=category, priority=1,
         fixed_start=f"{h1:02d}:{m1:02d}", fixed_end=f"{h2:02d}:{m2:02d}",
     )
 
@@ -105,14 +108,14 @@ class MockExtractor:
             rule = next((r for r in RULES if any(k in low for k in r[0])), None)
             if rule is None and not INFINITIVE.search(fragment):
                 continue  # схоже не на справу, а на просто фразу
-            minutes, load, priority, earliest = rule[1:] if rule else (30, "medium", 2, None)
+            minutes, load, priority, earliest, category = rule[1:] if rule else (30, "medium", 2, None, "other")
             if (mm := MINUTES.search(fragment)):
                 minutes = int(mm[1])
             title = _cap(MINUTES.sub("", SINGLE_TIME.sub("", fragment)))
             if any(t.title.lower() == title.lower() for t in tasks):
                 continue  # не дублюємо
-            tasks.append(ExtractedTask(title=title, duration_min=minutes, type="flexible",
-                                       load=load, priority=priority, earliest=earliest))
+            tasks.append(ExtractedTask(title=title, duration_min=minutes, type="flexible", load=load,
+                                       category=category, priority=priority, earliest=earliest))
         # дорога на роботу — впритул до першої фіксованої справи, додому — одразу після останньої
         fixed = [t for t in tasks if t.type == "fixed"]
         first_fixed = min((t.fixed_start for t in fixed), default=None)
@@ -136,6 +139,4 @@ class MockExtractor:
                 t.earliest, t.deadline = wake_time, leave_home
             elif "до сну" in low and sleep_time:
                 t.earliest, t.deadline = _hhmm(_min(sleep_time) - 40), sleep_time
-            elif home and t.earliest is None:
-                t.earliest = home
         return ExtractionResult(tasks=tasks, advice="", wake_time=wake_time, sleep_time=sleep_time)

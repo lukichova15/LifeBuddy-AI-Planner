@@ -2,8 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Єдиний дозвіл, потрібний для сценарію: запит до backend -->
+    <!-- Запити до backend -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Нагадування про справи (Android 13+ питає користувача) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Точний час нагадувань: на Android 12 дозвіл видається автоматично, на 13+ — USE_EXACT_ALARM для планувальників -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"
@@ -27,6 +34,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".notifications.ReminderReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

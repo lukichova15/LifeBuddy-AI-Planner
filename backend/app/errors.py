@@ -13,6 +13,15 @@ class AIServiceError(Exception):
     """AI недоступний, не налаштований або повернув некоректну відповідь."""
 
 
+class ExternalServiceError(Exception):
+    """Зовнішній сервіс (погода) недоступний. Текст безпечно показувати користувачу."""
+
+    def __init__(self, message: str, status: int = 503):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
 def _error(status: int, message: str, code: str, **extra) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": message, "code": code, **extra})
 
@@ -47,6 +56,11 @@ def register_error_handlers(app: FastAPI) -> None:
     async def ai_handler(_: Request, exc: AIServiceError):
         logger.warning("AI error: %s", exc)  # деталі тільки в лог сервера
         return _error(503, "AI-сервіс тимчасово недоступний. Спробуйте ще раз.", "ai_unavailable")
+
+    @app.exception_handler(ExternalServiceError)
+    async def external_handler(_: Request, exc: ExternalServiceError):
+        logger.warning("External service error: %s (cause: %r)", exc.message, exc.__cause__)
+        return _error(exc.status, exc.message, "not_found" if exc.status == 404 else "external_unavailable")
 
     @app.exception_handler(StarletteHTTPException)
     async def http_handler(_: Request, exc: StarletteHTTPException):

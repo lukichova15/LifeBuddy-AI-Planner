@@ -7,12 +7,16 @@ from fastapi.testclient import TestClient
 
 from app.errors import AIServiceError
 from app.main import app
-from app.models import ExtractedTask
+from app.models import ExtractedTask, to_minutes
 from app.routers.plan import get_extractor
 from app.services.ai_extractor import parse_ai_response
 from app.services.scheduler import build_schedule
 
 client = TestClient(app, raise_server_exceptions=False)
+REAL_DAY = ("Підйом 7:30, сніданок, душ, домашні справи, збори на роботу, 20 хв дорога на роботу, "
+            "9:00 - 10:30 англійська, робота  10:30-19:00, обід 12:30 - 13:00, онлайн пара 16:25-17:45, "
+            "20 хв дорога додому + зайти в продуктовий, приготувати вечерю поїсти, відпочити зробити лабораторну, "
+            "домашні справи, книга, підготовка до сну 23:30 лягти спати")
 VALID = {"message": "Завтра пари з 9 до 14. Купити продукти, прибрати кімнату і підготуватись до контрольної"}
 
 
@@ -84,35 +88,38 @@ def test_scheduler_adds_rest_after_long_heavy_block():
         ExtractedTask(title="Підготовка", duration_min=120, type="flexible", load="high", priority=1),
     ]
     res = build_schedule(tasks, "08:00", "22:00")
-    # 08:00–09:00 вільно → пари → перерва 14:00–14:20 → підготовка
-    assert [(t.title, t.start) for t in res.tasks] == [
+    # пари → перерва 14:00–14:20 → підготовка; решта — вільний час
+    assert [(t.title, t.start) for t in res.tasks if t.category != "free"] == [
         ("Пари", "09:00"), ("Відпочинок", "14:00"), ("Підготовка", "14:20")]
 
 
-def test_scheduler_overflow_goes_to_unscheduled():
+def test_scheduler_compresses_instead_of_dropping():
     tasks = [
-        ExtractedTask(title="Курсова", duration_min=600, type="flexible", load="high", priority=1),
-        ExtractedTask(title="Читати", duration_min=30, type="flexible", load="low", priority=3),
+        ExtractedTask(title="Курсова", duration_min=300, type="flexible", load="high", priority=2),
+        ExtractedTask(title="Читати", duration_min=60, type="flexible", load="low", priority=3),
     ]
     res = build_schedule(tasks, "18:00", "22:00")
-    assert res.unscheduled == ["Курсова"]
-    assert [t.title for t in res.tasks] == ["Читати"]
+    by_title = {t.title: t for t in res.tasks}
+    assert {"Курсова", "Читати"} <= set(by_title)  # нічого не викинуто
+    assert by_title["Читати"].compressed  # спершу скорочується найменш важливе
+    assert not any(t.overflow for t in res.tasks)
 
 
-REAL_DAY = ("Підйом 7:30, сніданок, душ, домашні справи, збори на роботу, 20 хв дорога на роботу, "
-            "9:00 - 10:30 англійська, робота  10:30-19:00, обід 12:30 - 13:00, онлайн пара 16:25-17:45, "
-            "20 хв дорога додому + зайти в продуктовий, приготувати вечерю поїсти, відпочити зробити лабораторну, "
-            "домашні справи, книга, підготовка до сну 23:30 лягти спати")
+def test_scheduler_overflow_when_impossible():
+    tasks = [ExtractedTask(title=f"Справа {i}", duration_min=60, type="flexible", load="low", priority=1)
+             for i in range(6)]
+    res = build_schedule(tasks, "20:00", "21:00")  # 6 справ навіть по 15 хв не влізуть у годину
+    assert len([t for t in res.tasks if t.title.startswith("Справа")]) == 6
+    assert any(t.overflow for t in res.tasks)
 
 
 def test_real_day_keeps_basic_needs():
     body = client.post("/api/plan", json={"message": REAL_DAY}).json()
-    assert (body["day_start"], body["day_end"]) == ("07:30", "23:30")  # з повідомлення, а не 08–22
+    assert (body["day_start"], body["day_end"]) == ("07:30", "23:30")
     starts = {t["title"]: t["start"] for t in body["tasks"]}
-    assert starts["Дорога додому + зайти в продуктовий"] == "19:00"  # одразу після роботи
+    assert starts["Дорога додому + зайти в продуктовий"] == "19:00"
     assert starts["Приготувати вечерю поїсти"] >= "18:00"
-    for basic in ("Сніданок", "Дорога на роботу", "Приготувати вечерю поїсти", "Підготовка до сну"):
-        assert basic not in body["unscheduled"]
+    assert body["unscheduled"] == []
 
 
 def test_scheduler_respects_earliest():
@@ -121,7 +128,7 @@ def test_scheduler_respects_earliest():
         ExtractedTask(title="Прибрати", duration_min=45, type="flexible", load="medium", priority=2),
     ]
     res = build_schedule(tasks, "08:00", "22:00")
-    starts = {t.title: t.start for t in res.tasks}
+    starts = {t.title: t.start for t in res.tasks if t.category != "free"}
     assert starts == {"Прибрати": "08:00", "Вечеря": "18:00"}
 
 
@@ -130,11 +137,135 @@ def test_explicit_day_bounds_override_message():
     assert (body["day_start"], body["day_end"]) == ("06:00", "23:00")
 
 
-def test_real_day_lab_beats_book():
+def test_real_day_everything_is_placed():
     body = client.post("/api/plan", json={"message": REAL_DAY}).json()
     titles = [t["title"] for t in body["tasks"]]
-    assert titles.count("Домашні справи") == 1
-    assert "Відпочити" in titles  # відпочинок — базова потреба
-    assert "Зробити лабораторну" in titles and body["unscheduled"] == ["Книга"]
+    chores = [t for t in titles if t.startswith("Домашні справи")]
+    assert chores and all("(" in t for t in chores) or chores == ["Домашні справи"]  # одна справа, можливо частинами
+    for title in ("Відпочити", "Зробити лабораторну", "Підготовка до сну"):
+        assert title in titles
+    assert any(t.startswith("Книга") for t in titles)
     starts = {t["title"]: t["start"] for t in body["tasks"]}
-    assert starts["Збори на роботу"] < "08:40"  # до виходу з дому, а не ввечері
+    assert starts["Збори на роботу"] < "08:40"
+    assert body["energy"] and 0 <= min(p["level"] for p in body["energy"]) <= 100
+
+
+def _task(title, start, end, load="low", category="other", type_="flexible"):
+    return {"title": title, "start": start, "end": end, "type": type_, "load": load, "category": category}
+
+
+def test_analyze_warns_about_food_rest_and_sleep():
+    tasks = [_task("Робота", "08:00", "20:00", "high", "work", "fixed"),
+             _task("Лабораторна", "20:00", "23:30", "high", "study")]
+    body = client.post("/api/analyze", json={"day_start": "07:00", "day_end": "23:00", "tasks": tasks}).json()
+    texts = " ".join(w["text"] for w in body["warnings"])
+    assert "їжі" in texts and "відпочинок" in texts and "сну" in texts
+    assert body["warnings"][0]["level"] == "critical"
+    assert min(p["level"] for p in body["energy"]) < 30  # прогноз помічає виснаження
+
+
+def test_analyze_detects_overlaps_after_edit():
+    tasks = [_task("Вечеря", "19:00", "19:40", category="food"),
+             _task("Прибирання", "19:30", "20:10", "medium", "chores"),
+             _task("Відпочинок", "21:00", "22:00", category="rest")]
+    body = client.post("/api/analyze", json={"day_start": "07:00", "day_end": "23:00", "tasks": tasks}).json()
+    assert any("Перетинаються" in w["text"] for w in body["warnings"])
+
+
+def test_analyze_validation():
+    r = client.post("/api/analyze", json={"day_start": "7 ранку", "day_end": "23:00", "tasks": []})
+    assert r.status_code == 422
+
+
+def test_weather_ok(monkeypatch):
+    from app.models import WeatherDay, WeatherResponse
+    import app.routers.weather as weather_router
+
+    async def fake(city):
+        return WeatherResponse(city="Київ", current_temp=3.5, description="Хмарно",
+                               days=[WeatherDay(date="2026-11-28", t_min=1, t_max=4, rain_probability=70,
+                                                description="Дощ")], tip="Візьми парасолю")
+    monkeypatch.setattr(weather_router, "get_weather", fake)
+    r = client.get("/api/weather", params={"city": "Київ"})
+    assert r.status_code == 200 and r.json()["days"][0]["rain_probability"] == 70
+
+
+def test_weather_service_error_is_controlled(monkeypatch):
+    from app.errors import ExternalServiceError
+    import app.routers.weather as weather_router
+
+    async def broken(city):
+        raise ExternalServiceError("Сервіс погоди тимчасово недоступний.")
+    monkeypatch.setattr(weather_router, "get_weather", broken)
+    r = client.get("/api/weather", params={"city": "Київ"})
+    assert r.status_code == 503 and r.json()["code"] == "external_unavailable"
+
+
+def test_weather_tip_rules():
+    from app.models import WeatherDay
+    from app.services.weather import _tip
+    assert "парасолю" in _tip(WeatherDay(date="d", t_min=5, t_max=10, rain_probability=80, description=""))
+    assert "тепліше" in _tip(WeatherDay(date="d", t_min=-8, t_max=-2, rain_probability=0, description=""))
+
+
+def test_meal_goes_after_cooking_and_rest_is_not_squeezed():
+    tasks = [
+        ExtractedTask(title="Вечеря", duration_min=20, type="flexible", load="low", category="food",
+                      priority=1, earliest="19:00"),
+        ExtractedTask(title="Відпочити", duration_min=45, type="flexible", load="low", category="rest",
+                      priority=1, earliest="19:00"),
+        ExtractedTask(title="Приготувати вечерю", duration_min=35, type="flexible", load="medium",
+                      category="chores", priority=2, earliest="19:00"),
+        ExtractedTask(title="Лабораторна", duration_min=120, type="flexible", load="high",
+                      category="study", priority=2, earliest="19:00"),
+    ]
+    res = build_schedule(tasks, "07:00", "22:00")
+    by = {t.title: t for t in res.tasks}
+    assert by["Вечеря"].start >= by["Приготувати вечерю"].end
+    rest_len = to_minutes(by["Відпочити"].end) - to_minutes(by["Відпочити"].start)
+    assert rest_len >= 30
+
+
+def test_morning_squeeze_does_not_touch_evening():
+    tasks = [
+        ExtractedTask(title="Сніданок", duration_min=30, type="flexible", load="low", category="food",
+                      priority=1, earliest="07:00", deadline="07:30"),
+        ExtractedTask(title="Душ", duration_min=20, type="flexible", load="low", category="hygiene",
+                      priority=1, earliest="07:00", deadline="07:30"),
+        ExtractedTask(title="Відпочити", duration_min=45, type="flexible", load="low", category="rest",
+                      priority=1, earliest="19:00"),
+    ]
+    res = build_schedule(tasks, "07:00", "23:00")
+    by = {t.title: t for t in res.tasks}
+    assert not by["Відпочити"].compressed  # вранці тісно, але вечірній відпочинок не чіпаємо
+    assert by["Сніданок"].compressed or by["Душ"].compressed
+
+
+def test_whole_active_day_is_covered_and_gaps_used():
+    body = client.post("/api/plan", json={"message": REAL_DAY}).json()
+    tasks = body["tasks"]
+    starts = {t["title"]: t["start"] for t in tasks}
+    assert starts.get("Домашні справи (1/2)") == "08:15"  # ранкова дірка використана
+    # від підйому до сну немає непокритих проміжків довших за 10 хв
+    covered = [False] * (24 * 60)
+    for t in tasks:
+        if not t["overflow"]:
+            for m in range(to_minutes(t["start"]), to_minutes(t["end"])):
+                covered[m] = True
+    day = covered[to_minutes(body["day_start"]):to_minutes(body["day_end"])]
+    longest_gap = max((len(g) for g in "".join("1" if c else "0" for c in day).split("1")), default=0)
+    assert longest_gap < 10
+
+
+def test_splitting_light_task_into_gaps():
+    tasks = [
+        ExtractedTask(title="Пари", duration_min=1, type="fixed", load="high", category="study",
+                      fixed_start="08:30", fixed_end="12:00"),
+        ExtractedTask(title="Прибирання", duration_min=50, type="flexible", load="medium",
+                      category="chores", priority=2),
+    ]
+    res = build_schedule(tasks, "08:00", "13:00")
+    parts = [t for t in res.tasks if t.title.startswith("Прибирання")]
+    assert [p.title for p in parts] == ["Прибирання (1/2)", "Прибирання (2/2)"]
+    assert parts[0].start == "08:00" and parts[1].start == "12:00"
+    assert not any(p.compressed for p in parts)

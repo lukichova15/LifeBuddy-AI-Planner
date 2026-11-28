@@ -1,17 +1,22 @@
-"""Детермінований планувальник: розставляє задачі у вільні слоти і додає перерви.
+"""Детермінований планувальник: розставляє задачі у вільні слоти, додає перерви і нічого не викидає.
 
 Алгоритм:
 1. Фіксовані задачі ставляться на свій час.
 2. Гнучкі розставляються за пріоритетом (1 — базові потреби, 2 — навчання й побут, 3 — решта),
-   у межах пріоритету — у порядку з повідомлення. Кожна задача займає найраніший вільний слот,
-   що не раніше earliest і закінчується не пізніше deadline. Тому менш важливі справи
-   не можуть «з'їсти» місце, потрібне для важливіших.
+   у межах пріоритету — у порядку з повідомлення. Кожна займає найраніший вільний слот,
+   що не раніше earliest і закінчується не пізніше deadline.
+3. Залежності: справа з after ставиться лише після вказаної (вечеря — після приготування).
+4. Якщо щось не вмістилося — скорочуємо лише ті справи, що претендують на той самий проміжок часу,
+   спершу найменш важливі (75% → 50% → мінімум) і пробуємо знову. Мінімум — 15 хв, для відпочинку — 30 хв:
+   відпочинок, який користувач просив, не урізається до символічного.
+5. Справи, які можна ділити (побут, навчання, хобі), ставляться частинами від 15 хв у вільні проміжки:
+   легкі — щоб заповнити дірки (15 хв зараз, решта пізніше), розумова праця — лише якщо цілою не влазить.
+6. Кожен вільний проміжок від 10 хв, що лишився, стає «Вільним часом» — весь активний день розписаний.
+7. Якщо не вміщається навіть так — справа ставиться після кінця дня з позначкою overflow,
+   а аналізатор попереджає, що вона заходить на час сну. Вирішує користувач, а не алгоритм.
 
-Контроль втоми:
-- розумова праця (high), що йде впритул (проміжок < 15 хв), утворює «серію навантаження»;
-- будь-яка інша діяльність (побут, їжа, дорога) або вільний проміжок >= 15 хв серію переривають —
-  зміна виду діяльності теж є відпочинком для мозку;
-- якщо важка задача зробить серію довшою за 2 години, перед нею ставиться перерва 20 хв.
+Контроль втоми: розумова праця (high) впритул понад 2 години → перед наступною ставиться перерва 20 хв.
+Будь-яка інша діяльність або вільний проміжок >= 15 хв серію переривають.
 """
 from dataclasses import dataclass, field
 
@@ -20,12 +25,19 @@ from app.models import ExtractedTask, ScheduledTask, to_hhmm, to_minutes
 MAX_HEAVY_STREAK = 120
 REST_MIN = 20
 IDLE_RESETS_STREAK = 15
+MIN_COMPRESSED = 15
+MIN_BY_CATEGORY = {"rest": 30}
+NEXT_FACTOR = {1.0: 0.75, 0.75: 0.5, 0.5: 0.0}  # 0.0 = до мінімуму
+MEALS = ("вечер", "снідан", "обід")
+SPLITTABLE = {"chores", "study", "work", "leisure", "other"}
+MIN_CHUNK = 15
+MAX_CHUNKS = 3
+MIN_FREE_GAP = 10
 
 
 @dataclass
 class ScheduleResult:
     tasks: list[ScheduledTask] = field(default_factory=list)
-    unscheduled: list[str] = field(default_factory=list)
     rests_added: int = 0
 
 
@@ -36,6 +48,10 @@ class _Slot:
     load: str
     kind: str  # fixed | flexible | rest
     title: str
+    category: str = "other"
+    original: int | None = None
+    overflow: bool = False
+    group: int | None = None  # індекс справи; кілька слотів з одним group — частини розділеної справи
 
     @property
     def breaks_streak(self) -> bool:
@@ -47,7 +63,6 @@ def _overlaps(placed: list[_Slot], a: int, b: int) -> bool:
 
 
 def _chain_before(placed: list[_Slot], cur: int) -> int:
-    """Скільки хвилин важкого навантаження йде впритул перед моментом cur."""
     total = 0
     while True:
         prev = max((s for s in placed if s.end <= cur), key=lambda s: (s.end, -s.start), default=None)
@@ -58,7 +73,6 @@ def _chain_before(placed: list[_Slot], cur: int) -> int:
 
 
 def _chain_after(placed: list[_Slot], cur: int) -> int:
-    """Скільки хвилин важкого навантаження йде впритул після моменту cur."""
     total = 0
     while True:
         nxt = min((s for s in placed if s.start >= cur), key=lambda s: (s.start, -s.end), default=None)
@@ -68,15 +82,15 @@ def _chain_after(placed: list[_Slot], cur: int) -> int:
         cur = nxt.end
 
 
-def _place(task: ExtractedTask, placed: list[_Slot], day_start: int, day_end: int) -> bool:
+def _place(task: ExtractedTask, original: int, placed: list[_Slot], day_start: int, day_end: int,
+           not_before: int = 0) -> bool:
     duration = task.duration_min
-    lo = max(day_start, to_minutes(task.earliest) if task.earliest else day_start)
+    lo = max(day_start, not_before, to_minutes(task.earliest) if task.earliest else day_start)
     hi = min(day_end, to_minutes(task.deadline) if task.deadline else day_end)
     if lo + duration > hi:
         return False
 
     heavy = task.load == "high"
-    # кандидати на початок: найраніший допустимий момент і кінець кожної вже поставленої справи
     candidates = sorted({lo} | {s.end for s in placed if lo <= s.end <= hi})
     for c in candidates:
         start, with_rest = c, False
@@ -91,32 +105,198 @@ def _place(task: ExtractedTask, placed: list[_Slot], day_start: int, day_end: in
             before = 0 if with_rest else _chain_before(placed, start)
             after = _chain_after(placed, end)
             if after > 0 and before + duration + after > MAX_HEAVY_STREAK:
-                continue  # поставити сюди — означає працювати понад 2 години без перерви
+                continue
         if with_rest:
-            placed.append(_Slot(c, c + REST_MIN, "low", "rest", "Відпочинок"))
-        placed.append(_Slot(start, end, task.load, "flexible", task.title))
+            placed.append(_Slot(c, c + REST_MIN, "low", "rest", "Відпочинок", "rest"))
+        placed.append(_Slot(start, end, task.load, "flexible", task.title, task.category, original))
         return True
     return False
 
 
+def _min_duration(task: ExtractedTask) -> int:
+    return min(task.duration_min, MIN_BY_CATEGORY.get(task.category, MIN_COMPRESSED))
+
+
+def _shrink(task: ExtractedTask, factor: float) -> ExtractedTask:
+    if factor >= 1:
+        return task
+    new = max(_min_duration(task), int(round(task.duration_min * factor / 5)) * 5)
+    return task.model_copy(update={"duration_min": new}) if new < task.duration_min else task
+
+
+def _infer_dependencies(tasks: list[ExtractedTask]) -> list[ExtractedTask]:
+    """Підстраховка, якщо AI не вказав after: прийом їжі — після приготування тієї ж їжі."""
+    cooking = [t for t in tasks if "готу" in t.title.lower()]
+    result = []
+    for t in tasks:
+        low = t.title.lower()
+        if t.after is None and t.category == "food" and "готу" not in low:
+            meal = next((m for m in MEALS if m in low), None)
+            match = next((c for c in cooking if meal and meal in c.title.lower()), None)
+            if match is None and "поїсти" in low and len(cooking) == 1:
+                match = cooking[0]
+            if match is not None:
+                t = t.model_copy(update={"after": match.title})
+        result.append(t)
+    return result
+
+
+def _order(flexible: list[ExtractedTask]) -> list[ExtractedTask]:
+    """За пріоритетом, але справа, від якої залежить інша, отримує її пріоритет і йде раніше."""
+    by_title = {t.title.lower(): t for t in flexible}
+    priority = {id(t): t.priority for t in flexible}
+    for t in flexible:
+        target = by_title.get((t.after or "").lower())
+        if target is not None and target is not t:
+            priority[id(target)] = min(priority[id(target)], priority[id(t)])
+    ordered = sorted(flexible, key=lambda t: priority[id(t)])  # стабільно: порядок з повідомлення
+    for _ in range(len(ordered)):
+        moved = False
+        for i, t in enumerate(ordered):
+            target = by_title.get((t.after or "").lower())
+            if target is not None and target is not t and ordered.index(target) > i:
+                ordered.remove(target)
+                ordered.insert(i, target)
+                moved = True
+                break
+        if not moved:
+            break
+    return ordered
+
+
+def _free_gaps(placed: list[_Slot], lo: int, hi: int) -> list[tuple[int, int]]:
+    busy = sorted((max(s.start, lo), min(s.end, hi)) for s in placed if s.end > lo and s.start < hi)
+    gaps, cur = [], lo
+    for a, b in busy:
+        if a > cur:
+            gaps.append((cur, a))
+        cur = max(cur, b)
+    if cur < hi:
+        gaps.append((cur, hi))
+    return gaps
+
+
+def _place_split(task: ExtractedTask, placed: list[_Slot], day_start: int, day_end: int, not_before: int) -> bool:
+    """Ставить справу частинами (від 15 хв, до 3 частин) у вільні проміжки її вікна, від найранішого."""
+    lo = max(day_start, not_before, to_minutes(task.earliest) if task.earliest else day_start)
+    hi = min(day_end, to_minutes(task.deadline) if task.deadline else day_end)
+    snapshot = len(placed)
+    remaining, parts = task.duration_min, 0
+    for a, b in _free_gaps(placed, lo, hi):
+        if remaining <= 0:
+            break
+        length = b - a
+        if length >= remaining:
+            chunk = remaining
+        elif parts >= MAX_CHUNKS - 1:
+            continue  # остання дозволена частина мусить вміститися повністю
+        else:
+            chunk = length if remaining - length >= MIN_CHUNK else remaining - MIN_CHUNK
+            if chunk < MIN_CHUNK:
+                continue
+        part = task.model_copy(update={"duration_min": chunk, "earliest": to_hhmm(a), "deadline": to_hhmm(b)})
+        if _place(part, task.duration_min, placed, day_start, day_end):
+            remaining -= chunk
+            parts += 1
+    if remaining > 0:
+        del placed[snapshot:]  # не вийшло — відкочуємо всі частини
+        return False
+    return True
+
+
+def _attempt(fixed: list[_Slot], flexible: list[ExtractedTask], factors: list[float],
+             start: int, end: int) -> tuple[list[_Slot], list[int]]:
+    placed = [_Slot(s.start, s.end, s.load, s.kind, s.title, s.category) for s in fixed]
+    ends: dict[str, int] = {}
+    failed = []
+    for i, task in enumerate(flexible):
+        shrunk = _shrink(task, factors[i])
+        not_before = ends.get((task.after or "").lower(), 0)
+        before = len(placed)
+        if task.category in SPLITTABLE and task.load != "high":
+            ok = _place_split(shrunk, placed, start, end, not_before)  # легкі справи заповнюють дірки
+        else:
+            ok = _place(shrunk, task.duration_min, placed, start, end, not_before)
+            if not ok and task.category in SPLITTABLE:
+                ok = _place_split(shrunk, placed, start, end, not_before)  # розумова праця — лише якщо цілою не влізла
+        if ok:
+            for slot in placed[before:]:
+                if slot.kind == "flexible":
+                    slot.group = i
+                    slot.original = task.duration_min
+            ends[task.title.lower()] = max(s.end for s in placed[before:])
+        else:
+            failed.append(i)
+    return placed, failed
+
+
+def _window(task: ExtractedTask, start: int, end: int) -> tuple[int, int]:
+    lo = to_minutes(task.earliest) if task.earliest else start
+    hi = to_minutes(task.deadline) if task.deadline else end
+    return lo, hi
+
+
 def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str) -> ScheduleResult:
     start, end = to_minutes(day_start), to_minutes(day_end)
-    placed: list[_Slot] = [
-        _Slot(to_minutes(t.fixed_start), to_minutes(t.fixed_end), t.load, "fixed", t.title)
+    fixed = [
+        _Slot(to_minutes(t.fixed_start), to_minutes(t.fixed_end), t.load, "fixed", t.title, t.category)
         for t in extracted if t.type == "fixed"
     ]
-    # sorted стабільний: при однаковому пріоритеті зберігається порядок з повідомлення
-    flexible = sorted((t for t in extracted if t.type == "flexible"), key=lambda t: t.priority)
+    flexible = _order(_infer_dependencies([t for t in extracted if t.type == "flexible"]))
+    factors = [1.0] * len(flexible)
+    placed, failed = _attempt(fixed, flexible, factors, start, end)
 
-    result = ScheduleResult()
-    for task in flexible:
-        if not _place(task, placed, start, end):
-            result.unscheduled.append(task.title)
+    # Скорочуємо лише справи, що претендують на той самий проміжок, що й невлізлі, — найменш важливі першими
+    for _ in range(4 * len(flexible) + 1):
+        if not failed:
+            break
+        failed_windows = [_window(flexible[i], start, end) for i in failed]
+        candidates = [
+            i for i, t in enumerate(flexible)
+            if factors[i] > 0 and _shrink(t, 0.0).duration_min < t.duration_min
+            and any(lo < _window(t, start, end)[1] and _window(t, start, end)[0] < hi for lo, hi in failed_windows)
+        ]
+        if not candidates:
+            break
+        least_important = max(flexible[i].priority for i in candidates)
+        for i in candidates:
+            if flexible[i].priority == least_important:
+                factors[i] = NEXT_FACTOR[factors[i]]
+        placed, failed = _attempt(fixed, flexible, factors, start, end)
+
+    # Не вмістилося навіть після скорочення — ставимо після кінця дня, рішення за користувачем
+    cursor = max([end] + [s.end for s in placed])
+    for i in failed:
+        task = _shrink(flexible[i], factors[i])
+        placed.append(_Slot(cursor, cursor + task.duration_min, task.load, "flexible", task.title,
+                            task.category, flexible[i].duration_min, overflow=True, group=i))
+        cursor += task.duration_min
+
+    # Решта активного часу — вільний час: відпочити або зробити щось наперед
+    for a, b in _free_gaps(placed, start, end):
+        if b - a >= MIN_FREE_GAP:
+            placed.append(_Slot(a, b, "low", "rest", "Вільний час", "free"))
 
     placed.sort(key=lambda s: (s.start, s.end))
-    result.tasks = [
-        ScheduledTask(title=s.title, start=to_hhmm(s.start), end=to_hhmm(s.end), type=s.kind, load=s.load)
-        for s in placed
-    ]
-    result.rests_added = sum(1 for s in placed if s.kind == "rest")
+    parts: dict[int, list[_Slot]] = {}
+    for s in placed:
+        if s.group is not None:
+            parts.setdefault(s.group, []).append(s)
+
+    result = ScheduleResult()
+    for s in placed:
+        title, original = s.title, s.original
+        siblings = parts.get(s.group, [s]) if s.group is not None else [s]
+        if len(siblings) > 1:
+            title = f"{s.title} ({siblings.index(s) + 1}/{len(siblings)})"
+            total = sum(x.end - x.start for x in siblings)
+            compressed = original is not None and total < original
+        else:
+            compressed = original is not None and (s.end - s.start) < original
+        result.tasks.append(ScheduledTask(
+            title=title, start=to_hhmm(s.start), end=to_hhmm(s.end), type=s.kind, load=s.load,
+            category=s.category, compressed=compressed,
+            original_duration=original if compressed else None, overflow=s.overflow,
+        ))
+    result.rests_added = sum(1 for s in placed if s.kind == "rest" and s.category != "free")
     return result
