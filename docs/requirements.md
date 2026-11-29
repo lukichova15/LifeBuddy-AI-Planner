@@ -21,6 +21,10 @@
 | FR-16 | Налаштування: підйом, сон, нагадування (5/10/15/30 хв), місто, тестове сповіщення | `SettingsScreen.kt` |
 | FR-17 | Локальне збереження планів і налаштувань (SharedPreferences + Gson) | `LocalStore.kt` |
 | FR-18 | Нагадування перед справами | `notifications/Reminders.kt` |
+| FR-19 | Необов'язкова самооцінка стану 1–5 на екрані «План» (повторне натискання знімає вибір); рівень зберігається в плані й передається в `/api/plan` і `/api/analyze` | `PlanScreen.kt` (`FatigueSelector`), `AppViewModel.kt`, `PlanRepository.kt`, `Plan.kt`, `PlanDto.kt` |
+| FR-20 | При рівні 1–2 автоперерва після понад 60 хв розумової праці підряд (замість 120) | `scheduler.py` (`_fatigue_thresholds`, `LOW_ENERGY_HEAVY_STREAK`) |
+| FR-21 | При рівні 1–2 нижча стартова енергія, швидше падіння та порада з урахуванням стану | `analysis.py` (`FATIGUE_START_PENALTY`, `FATIGUE_DRAIN_MULTIPLIER`) |
+| FR-22 | Валідація рівня: поза 1–5 або не число → 422 з українським текстом | `models.py` (`_check_fatigue_level`) |
 
 ## Нефункціональні вимоги
 - Помилки мають формат `{"error", "code"}` і текст українською, без stack trace (`errors.py`).
@@ -33,12 +37,11 @@
 - Тижневе автопланування.
 - Синхронізація між пристроями.
 - Відновлення нагадувань після перезавантаження (немає BOOT_COMPLETED receiver).
-- Самооцінка втоми користувачем (функція ЛР3, див. `lab3-report.md`).
 - Гейміфікація.
 
 ## Критерії готовності (Definition of Done)
-- `python -m pytest -q` у `backend/`: усі тести зелені.
-- Android збирається (`gradlew assembleDebug`).
+- `python -m pytest -q` у `backend/`: усі тести зелені (56 на кінець ЛР3).
+- Android збирається (`gradlew assembleDebug`), unit-тести проходять (`gradlew test`).
 - Ручні сценарії з `testing.md` проходять.
 - Kotlin DTO (`PlanDto.kt`) відповідають Pydantic-моделям (`models.py`).
 - Нова поведінка покрита тестами.
