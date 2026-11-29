@@ -53,6 +53,7 @@ def test_valid_plan():
 def test_validation_errors(payload, fragment):
     r = client.post("/api/plan", json=payload)
     assert r.status_code == 422
+    assert r.json()["code"] == "validation_error"
     assert fragment in r.json()["error"]
 
 
@@ -458,3 +459,53 @@ def test_plan_endpoint_passes_fatigue_level_to_analyzer():
 
     assert tired["energy"][0]["level"] < default["energy"][0]["level"]
     assert any("1/5" in w["text"] for w in tired["warnings"])
+
+
+@pytest.mark.parametrize("level", [1, 2])
+def test_low_fatigue_has_no_mental_block_over_60_min(level):
+    tasks = [
+        ExtractedTask(title="Задача 1", duration_min=45, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Задача 2", duration_min=45, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Задача 3", duration_min=60, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Задача 4", duration_min=40, type="flexible", load="high", category="study", priority=2),
+    ]
+    res = build_schedule(tasks, "08:00", "16:00", fatigue_level=level)
+
+    streak = 0
+    prev_end = None
+    for t in res.tasks:
+        s, e = to_minutes(t.start), to_minutes(t.end)
+        if prev_end is not None and s - prev_end >= 15:
+            streak = 0
+        if t.type == "rest" or t.load != "high":
+            streak = 0
+        else:
+            streak += e - s
+            assert streak <= 60
+        prev_end = e
+
+
+def test_real_day_without_fatigue_level_is_unchanged():
+    import asyncio
+    from app.models import PlanRequest
+    from app.routers.plan import _dedupe, _drop_unrequested, _resolve_day
+    from app.services.analysis import analyze
+    from app.services.mock_extractor import MockExtractor
+
+    extraction = asyncio.run(MockExtractor().extract(PlanRequest(message=REAL_DAY)))
+    day_start, day_end = _resolve_day(PlanRequest(message=REAL_DAY), extraction)
+    tasks = _dedupe(_drop_unrequested(extraction.tasks, REAL_DAY))
+
+    res_default = build_schedule(tasks, day_start, day_end)
+    warnings_default, energy_default = analyze(res_default.tasks, day_start, day_end)
+
+    for level in (None, 3, 4, 5):
+        res_cmp = build_schedule(tasks, day_start, day_end, fatigue_level=level)
+        warnings_cmp, energy_cmp = analyze(res_cmp.tasks, day_start, day_end, fatigue_level=level)
+        assert res_cmp == res_default
+        assert warnings_cmp == warnings_default
+        assert energy_cmp == energy_default
+
+    assert (day_start, day_end) == ("07:30", "23:30")
+    assert energy_default[0].level == 100
+    assert not any("Самооцінка стану" in w.text or "Низький рівень сил" in w.text for w in warnings_default)
