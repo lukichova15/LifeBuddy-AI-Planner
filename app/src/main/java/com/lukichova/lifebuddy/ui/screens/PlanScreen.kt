@@ -93,6 +93,13 @@ fun PlanScreen(vm: AppViewModel, onOpenEnergy: () -> Unit) {
                 )
             }
             item {
+                FatigueSelector(
+                    selected = vm.fatigueLevel,
+                    enabled = !isLoading,
+                    onSelect = vm::onFatigueLevelChange,
+                )
+            }
+            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = {
@@ -171,6 +178,52 @@ fun PlanScreen(vm: AppViewModel, onOpenEnergy: () -> Unit) {
             },
             onDelete = null,
         )
+    }
+}
+
+@Composable
+private fun FatigueSelector(selected: Int?, enabled: Boolean, onSelect: (Int?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "Самопочуття (необов'язково)",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            (1..5).forEach { level ->
+                val isSelected = selected == level
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelect(if (isSelected) null else level) },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    label = {
+                        Text(
+                            "$level",
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                        )
+                    },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                "1 — виснажений",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "5 — сповнений сил",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
