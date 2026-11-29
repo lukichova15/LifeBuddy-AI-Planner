@@ -13,6 +13,8 @@ LEVEL_ORDER = {"critical": 0, "warning": 1, "info": 2}
 ENERGY_DELTA = {"rest": 0.30, "food": 0.15, "free": 0.12, "idle": 0.05, "low": -0.02, "medium": -0.06, "high": -0.13}
 # якщо одночасно кілька справ (обід під час роботи), рахується найлегша
 ACTIVITY_PRIORITY = ["rest", "food", "free", "low", "medium", "high"]
+FATIGUE_START_PENALTY = {1: 25.0, 2: 15.0}
+FATIGUE_DRAIN_MULTIPLIER = {1: 1.25, 2: 1.15}
 
 
 def _interval(task: ScheduledTask, day_start: int) -> tuple[int, int]:
@@ -40,7 +42,8 @@ def _fmt_hours(minutes: int) -> str:
     return f"{h} год {m} хв" if m else f"{h} год"
 
 
-def analyze(tasks: list[ScheduledTask], day_start: str, day_end: str) -> tuple[list[PlanWarning], list[EnergyPoint]]:
+def analyze(tasks: list[ScheduledTask], day_start: str, day_end: str,
+            fatigue_level: int | None = None) -> tuple[list[PlanWarning], list[EnergyPoint]]:
     ds, de = to_minutes(day_start), to_minutes(day_end)
     items = [(task, *_interval(task, ds)) for task in tasks]
     eff_start = min([ds] + [s for _, s, _ in items])
@@ -94,6 +97,16 @@ def analyze(tasks: list[ScheduledTask], day_start: str, day_end: str) -> tuple[l
         warnings.append(PlanWarning(level="warning", text=(
             f"Розумової праці {_fmt_hours(high_min)}. Не забувай про короткі перерви.")))
 
+    # 5a. Поради з урахуванням самооцінки стану (1–2 — виснаження / низький ресурс)
+    if fatigue_level is not None and fatigue_level <= 2:
+        if 4 * 60 <= high_min < 8 * 60:
+            warnings.append(PlanWarning(level="warning", text=(
+                f"Низький рівень сил ({fatigue_level}/5) при {_fmt_hours(high_min)} розумової праці. "
+                "Робіть частіші перерви або перенесіть частину складних задач.")))
+        else:
+            warnings.append(PlanWarning(level="info", text=(
+                f"Самооцінка стану {fatigue_level}/5: бережи сили, дотримуйся перерв і не перевантажуй день.")))
+
     # 6. Перетини (після ручного редагування). Фіксовані між собою не рахуємо: обід усередині роботи — норма.
     overlaps = []
     for i, (a, sa, ea) in enumerate(items):
@@ -114,7 +127,7 @@ def analyze(tasks: list[ScheduledTask], day_start: str, day_end: str) -> tuple[l
         warnings.append(PlanWarning(level="info", text=(
             "Щоб усе вмістилося, я скоротив: " + ", ".join(compressed) + ". Можеш змінити тривалість вручну.")))
 
-    energy = _energy_forecast(items, eff_start, eff_end, sleep_min)
+    energy = _energy_forecast(items, eff_start, eff_end, sleep_min, fatigue_level)
     low = min(energy, key=lambda p: p.level, default=None)
     if low and low.level < 30:
         warnings.append(PlanWarning(level="warning", text=(
@@ -124,14 +137,21 @@ def analyze(tasks: list[ScheduledTask], day_start: str, day_end: str) -> tuple[l
     return warnings, energy
 
 
-def _energy_forecast(items, eff_start: int, eff_end: int, sleep_min: int) -> list[EnergyPoint]:
+def _energy_forecast(items, eff_start: int, eff_end: int, sleep_min: int,
+                     fatigue_level: int | None = None) -> list[EnergyPoint]:
     level = 100 - max(0, 8 * 60 - sleep_min) / 60 * 10  # мінус 10% за кожну годину недосипу до 8 год
-    level = max(40.0, min(100.0, level))
+    penalty = FATIGUE_START_PENALTY.get(fatigue_level, 0.0)
+    drain_mult = FATIGUE_DRAIN_MULTIPLIER.get(fatigue_level, 1.0)
+    min_start = 20.0 if penalty > 0 else 40.0
+    level = max(min_start, min(100.0, level - penalty))
     points = []
     for minute in range(eff_start, eff_end + 1):
         if (minute - eff_start) % 30 == 0 or minute == eff_end:
             points.append(EnergyPoint(time=to_hhmm(minute), level=round(level)))
         active = [_activity(t) for t, s, e in items if s <= minute < e]
         kind = min(active, key=ACTIVITY_PRIORITY.index) if active else "idle"
-        level = max(0.0, min(100.0, level + ENERGY_DELTA[kind]))
+        delta = ENERGY_DELTA[kind]
+        if delta < 0:
+            delta *= drain_mult
+        level = max(0.0, min(100.0, level + delta))
     return points

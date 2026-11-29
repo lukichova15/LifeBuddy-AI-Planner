@@ -413,3 +413,48 @@ def test_plan_endpoint_passes_fatigue_level_to_scheduler():
 
     assert any(t["title"] == "Відпочинок" for t in tired["tasks"])
     assert not any(t["title"] == "Відпочинок" for t in default["tasks"])
+
+
+@pytest.mark.parametrize("level", [1, 2])
+def test_analyze_low_fatigue_lowers_energy_and_adds_advice(level):
+    tasks = [
+        _task("Сніданок", "08:00", "08:30", category="food"),
+        _task("Лабораторна", "09:00", "13:30", "high", "study"),
+        _task("Відпочинок", "14:00", "15:00", category="rest"),
+    ]
+    tired = client.post("/api/analyze", json={
+        "day_start": "07:00", "day_end": "23:00", "tasks": tasks, "fatigue_level": level,
+    }).json()
+    normal = client.post("/api/analyze", json={
+        "day_start": "07:00", "day_end": "23:00", "tasks": tasks, "fatigue_level": 4,
+    }).json()
+    default = client.post("/api/analyze", json={
+        "day_start": "07:00", "day_end": "23:00", "tasks": tasks,
+    }).json()
+
+    assert tired["energy"][0]["level"] < normal["energy"][0]["level"]
+    assert min(p["level"] for p in tired["energy"]) < min(p["level"] for p in normal["energy"])
+    assert normal["energy"] == default["energy"]
+    assert normal["warnings"] == default["warnings"]
+    assert any("сил" in w["text"].lower() or "втом" in w["text"].lower() for w in tired["warnings"])
+
+
+def test_plan_endpoint_passes_fatigue_level_to_analyzer():
+    from app.models import ExtractionResult
+
+    class StubExtractor:
+        name = "stub"
+
+        async def extract(self, req):
+            return ExtractionResult(tasks=[
+                ExtractedTask(title="Сніданок", duration_min=30, type="flexible", load="low", category="food"),
+                ExtractedTask(title="Курсова", duration_min=180, type="flexible", load="high", category="study"),
+                ExtractedTask(title="Відпочинок", duration_min=30, type="flexible", load="low", category="rest"),
+            ])
+
+    app.dependency_overrides[get_extractor] = lambda: StubExtractor()
+    tired = client.post("/api/plan", json={"message": "сніданок, курсова, відпочинок", "fatigue_level": 1}).json()
+    default = client.post("/api/plan", json={"message": "сніданок, курсова, відпочинок"}).json()
+
+    assert tired["energy"][0]["level"] < default["energy"][0]["level"]
+    assert any("1/5" in w["text"] for w in tired["warnings"])

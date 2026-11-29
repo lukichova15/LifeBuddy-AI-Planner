@@ -80,7 +80,7 @@ async def create_plan(req: PlanRequest, extractor: Extractor = Depends(get_extra
     tasks = _dedupe(_drop_unrequested(extraction.tasks, req.message))
     if tasks:
         scheduled = build_schedule(tasks, day_start, day_end, fatigue_level=req.fatigue_level).tasks
-        warnings, energy = analyze(scheduled, day_start, day_end)
+        warnings, energy = analyze(scheduled, day_start, day_end, fatigue_level=req.fatigue_level)
     else:  # справ не знайдено — не малюємо день із самого «вільного часу»
         scheduled, warnings, energy = [], [], []
 
@@ -109,5 +109,5 @@ async def create_plan(req: PlanRequest, extractor: Extractor = Depends(get_extra
     summary="Перерахувати поради і прогноз енергії для зміненого плану",
 )
 def analyze_plan(req: AnalyzeRequest) -> AnalyzeResponse:
-    warnings, energy = analyze(req.tasks, req.day_start, req.day_end)
+    warnings, energy = analyze(req.tasks, req.day_start, req.day_end, fatigue_level=req.fatigue_level)
     return AnalyzeResponse(warnings=warnings, energy=energy)
