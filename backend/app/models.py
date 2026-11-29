@@ -27,6 +27,12 @@ def _check_time(v: str | None) -> str | None:
     return v
 
 
+def _check_fatigue_level(v: int | None) -> int | None:
+    if v is not None and not 1 <= v <= 5:
+        raise ValueError("Рівень втоми має бути від 1 до 5")
+    return v
+
+
 def _coerce_category(v):
     return v if v in CATEGORIES else "other"
 
@@ -46,6 +52,7 @@ class PlanRequest(BaseModel):
     day_end: str | None = Field(None, description="Примусовий кінець дня, ГГ:ХХ")
     fallback_day_start: str | None = Field(None, description="Час підйому з налаштувань — якщо в повідомленні його немає")
     fallback_day_end: str | None = Field(None, description="Час сну з налаштувань — якщо в повідомленні його немає")
+    fatigue_level: int | None = Field(None, description="Самооцінка стану: 1 — виснажений, 5 — сповнений сил")
 
     @field_validator("message")
     @classmethod
@@ -61,6 +68,11 @@ class PlanRequest(BaseModel):
     @classmethod
     def valid_time(cls, v: str | None) -> str | None:
         return _check_time(v)
+
+    @field_validator("fatigue_level")
+    @classmethod
+    def valid_fatigue_level(cls, v: int | None) -> int | None:
+        return _check_fatigue_level(v)
 
     @model_validator(mode="after")
     def check_order(self) -> "PlanRequest":
@@ -182,11 +194,17 @@ class AnalyzeRequest(BaseModel):
     day_start: str
     day_end: str
     tasks: list[ScheduledTask] = Field(..., max_length=100)
+    fatigue_level: int | None = Field(None, description="Самооцінка стану: 1 — виснажений, 5 — сповнений сил")
 
     @field_validator("day_start", "day_end")
     @classmethod
     def valid_time(cls, v: str) -> str:
         return _check_time(v)
+
+    @field_validator("fatigue_level")
+    @classmethod
+    def valid_fatigue_level(cls, v: int | None) -> int | None:
+        return _check_fatigue_level(v)
 
 
 class AnalyzeResponse(BaseModel):

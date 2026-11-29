@@ -14,6 +14,7 @@
 | `day_end` | string ГГ:ХХ | ні | примусовий кінець; `day_start < day_end` |
 | `fallback_day_start` | string ГГ:ХХ | ні | підйом з налаштувань, якщо в тексті немає |
 | `fallback_day_end` | string ГГ:ХХ | ні | сон з налаштувань |
+| `fatigue_level` | int | ні | самооцінка стану 1–5 (`1` — виснажений, `5` — сповнений сил) |
 
 Android зараз надсилає лише `message`, `fallback_day_start` і `fallback_day_end`.
 
@@ -43,7 +44,7 @@ Android зараз надсилає лише `message`, `fallback_day_start` і 
 - Якщо справ не знайдено: `tasks: []`, `warnings: []`, `energy: []`, а `advice` пояснює, що написати.
 
 ## POST /api/analyze
-**Запит (`AnalyzeRequest`):** `day_start` і `day_end` (обов'язкові, ГГ:ХХ), `tasks` — список `ScheduledTask`, максимум 100.
+**Запит (`AnalyzeRequest`):** `day_start` і `day_end` (обов'язкові, ГГ:ХХ), `tasks` — список `ScheduledTask`, максимум 100, `fatigue_level` (необов'язковий int 1–5: `1` — виснажений, `5` — сповнений сил).
 **Відповідь `200`:** `{"warnings": [...], "energy": [...]}`
 
 ## GET /api/weather?city=Львів

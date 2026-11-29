@@ -19,6 +19,7 @@ data class PlanRequestDto(
     @SerializedName("message") val message: String,
     @SerializedName("fallback_day_start") val fallbackDayStart: String? = null,
     @SerializedName("fallback_day_end") val fallbackDayEnd: String? = null,
+    @SerializedName("fatigue_level") val fatigueLevel: Int? = null,
 )
 
 data class PlanResponseDto(
@@ -58,6 +59,7 @@ data class AnalyzeRequestDto(
     @SerializedName("day_start") val dayStart: String,
     @SerializedName("day_end") val dayEnd: String,
     @SerializedName("tasks") val tasks: List<TaskDto>,
+    @SerializedName("fatigue_level") val fatigueLevel: Int? = null,
 )
 
 data class AnalyzeResponseDto(

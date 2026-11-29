@@ -46,6 +46,9 @@ def test_valid_plan():
     ({"message": "x", "day_start": "20:00", "day_end": "08:00"}, "раніше"),
     ({"message": "x", "day_start": "8 ранку"}, "ГГ:ХХ"),
     ({"message": 123}, "рядком"),
+    ({"message": "x", "fatigue_level": 0}, "від 1 до 5"),
+    ({"message": "x", "fatigue_level": 6}, "від 1 до 5"),
+    ({"message": "x", "fatigue_level": "abc"}, "Некоректне значення"),
 ])
 def test_validation_errors(payload, fragment):
     r = client.post("/api/plan", json=payload)
@@ -330,3 +333,36 @@ def test_lunch_inside_work_is_not_mental_work():
     body = client.post("/api/analyze", json={"day_start": "07:30", "day_end": "23:30", "tasks": tasks}).json()
     texts = " ".join(w["text"] for w in body["warnings"])
     assert "9 год 30 хв" in texts  # 8 год роботи без обіду + 1,5 год лабораторної
+
+
+@pytest.mark.parametrize("level", [None, 1, 2, 3, 4, 5])
+def test_fatigue_level_accepted_in_plan_and_analyze(level):
+    plan_payload = {**VALID, **({"fatigue_level": level} if level is not None else {})}
+    r_plan = client.post("/api/plan", json=plan_payload)
+    assert r_plan.status_code == 200
+
+    analyze_payload = {
+        "day_start": "07:00",
+        "day_end": "23:00",
+        "tasks": [_task("Справа", "09:00", "10:00")],
+        **({"fatigue_level": level} if level is not None else {}),
+    }
+    r_analyze = client.post("/api/analyze", json=analyze_payload)
+    assert r_analyze.status_code == 200
+
+
+@pytest.mark.parametrize("bad_level, fragment", [
+    (0, "від 1 до 5"),
+    (6, "від 1 до 5"),
+    ("abc", "Некоректне значення"),
+])
+def test_analyze_rejects_invalid_fatigue_level(bad_level, fragment):
+    r = client.post("/api/analyze", json={
+        "day_start": "07:00",
+        "day_end": "23:00",
+        "tasks": [],
+        "fatigue_level": bad_level,
+    })
+    assert r.status_code == 422
+    assert r.json()["code"] == "validation_error"
+    assert fragment in r.json()["error"]
