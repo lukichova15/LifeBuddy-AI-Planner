@@ -49,6 +49,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var input by mutableStateOf("")
         private set
+    var fatigueLevel by mutableStateOf<Int?>(null)
+        private set
     var planState by mutableStateOf<RequestState>(RequestState.Idle)
         private set
     var syncError by mutableStateOf<String?>(null) // не вдалося перерахувати поради після редагування
@@ -76,6 +78,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (value.length <= MAX_LENGTH) input = value
     }
 
+    fun onFatigueLevelChange(level: Int?) {
+        if (level == null || level in 1..5) fatigueLevel = level
+    }
+
     fun fillExample() = onInputChange(EXAMPLE)
 
     fun submit() {
@@ -91,11 +97,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun load(message: String) {
         lastMessage = message
         val date = selectedDate.toString()
+        val level = fatigueLevel
         planJob?.cancel()
         planState = RequestState.Loading
         planJob = viewModelScope.launch {
             planState = try {
-                savePlan(repository.createPlan(message, date, settings))
+                savePlan(repository.createPlan(message, date, settings, level))
                 RequestState.Idle
             } catch (e: PlanException) {
                 RequestState.Error(e.userMessage)

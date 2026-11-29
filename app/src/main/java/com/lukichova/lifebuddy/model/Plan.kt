@@ -44,6 +44,7 @@ data class Plan(
     val provider: String,
     val processingMs: Long,
     val sourceMessage: String = "",
+    val fatigueLevel: Int? = null,
 )
 
 data class WeatherDay(

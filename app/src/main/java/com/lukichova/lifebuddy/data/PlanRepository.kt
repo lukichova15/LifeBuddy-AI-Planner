@@ -27,18 +27,31 @@ class PlanRepository(
     private val api: LifeBuddyApi = ApiClient.api,
     private val gson: Gson = Gson(),
 ) {
-    suspend fun createPlan(message: String, date: String, settings: Settings): Plan {
+    suspend fun createPlan(
+        message: String,
+        date: String,
+        settings: Settings,
+        fatigueLevel: Int? = null,
+    ): Plan {
         val text = message.trim()
         val dto = safeCall {
-            api.createPlan(PlanRequestDto(text, settings.wakeTime, settings.sleepTime))
+            api.createPlan(PlanRequestDto(text, settings.wakeTime, settings.sleepTime, fatigueLevel))
         }
-        return dto.toDomainOrNull(date, text) ?: throw PlanException(BAD_RESPONSE)
+        val plan = dto.toDomainOrNull(date, text) ?: throw PlanException(BAD_RESPONSE)
+        return plan.copy(fatigueLevel = fatigueLevel)
     }
 
     /** Після ручного редагування: перерахувати поради і прогноз енергії. */
     suspend fun analyze(plan: Plan): Pair<List<PlanWarning>, List<EnergyPoint>> {
         val dto = safeCall {
-            api.analyze(AnalyzeRequestDto(plan.dayStart, plan.dayEnd, plan.tasks.map { it.toDto() }))
+            api.analyze(
+                AnalyzeRequestDto(
+                    plan.dayStart,
+                    plan.dayEnd,
+                    plan.tasks.map { it.toDto() },
+                    plan.fatigueLevel,
+                )
+            )
         }
         val warnings = dto.warnings?.mapNotNull { it?.toDomainOrNull() } ?: throw PlanException(BAD_RESPONSE)
         val energy = dto.energy?.mapNotNull { it?.toDomainOrNull() }.orEmpty()
