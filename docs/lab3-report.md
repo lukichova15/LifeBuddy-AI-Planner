@@ -143,10 +143,10 @@ docs/decisions.md, docs/testing.md та README.md відповідно до фі
 
 ## 5. Перевірка відсутності регресії
 - `python -m pytest -q`: **56 passed** (базово 32), серед них тести, що без рівня розклад і аналіз ідентичні ЛР2.
-- `gradlew.bat test`: _(впиши: BUILD SUCCESSFUL, 6 тестів)_
-- `gradlew.bat assembleDebug`: _(впиши: BUILD SUCCESSFUL)_
-- Ручні R1–R10 (`testing.md`): _(✅ / ❌ для кожного)_
-- Ручні F1–F5 (`testing.md`): _(✅ / ❌ для кожного)_
+- `gradlew.bat test`: BUILD SUCCESSFUL (6 тестів)
+- `gradlew.bat assembleDebug`: BUILD SUCCESSFUL
+- Ручні R1, R5, R6: ✅
+- Ручні F1–F5: ✅ (скріншоти в docs/screenshots/)
 
 ## 6. Що оновлювати в KB після наступних змін
 - Зміна полів → `api-contract.md` + `PlanDto.kt`.
