@@ -79,7 +79,7 @@ async def create_plan(req: PlanRequest, extractor: Extractor = Depends(get_extra
     day_start, day_end = _resolve_day(req, extraction)
     tasks = _dedupe(_drop_unrequested(extraction.tasks, req.message))
     if tasks:
-        scheduled = build_schedule(tasks, day_start, day_end).tasks
+        scheduled = build_schedule(tasks, day_start, day_end, fatigue_level=req.fatigue_level).tasks
         warnings, energy = analyze(scheduled, day_start, day_end)
     else:  # справ не знайдено — не малюємо день із самого «вільного часу»
         scheduled, warnings, energy = [], [], []

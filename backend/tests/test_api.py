@@ -366,3 +366,50 @@ def test_analyze_rejects_invalid_fatigue_level(bad_level, fragment):
     assert r.status_code == 422
     assert r.json()["code"] == "validation_error"
     assert fragment in r.json()["error"]
+
+
+@pytest.mark.parametrize("level", [1, 2])
+def test_scheduler_adds_more_breaks_when_fatigue_is_low(level):
+    tasks = [
+        ExtractedTask(title="Лекція", duration_min=60, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Лабораторна", duration_min=60, type="flexible", load="high", category="study", priority=2),
+    ]
+    tired = build_schedule(tasks, "09:00", "15:00", fatigue_level=level)
+    rested = build_schedule(tasks, "09:00", "15:00", fatigue_level=4)
+    assert tired.rests_added == 1
+    assert rested.rests_added == 0
+    assert [(t.title, t.start) for t in tired.tasks if t.category != "free"] == [
+        ("Лекція", "09:00"), ("Відпочинок", "10:00"), ("Лабораторна", "10:20")
+    ]
+
+
+@pytest.mark.parametrize("level", [3, 4, 5])
+def test_scheduler_normal_fatigue_matches_default(level):
+    tasks = [
+        ExtractedTask(title="Лекція", duration_min=60, type="flexible", load="high", category="study", priority=2),
+        ExtractedTask(title="Лабораторна", duration_min=60, type="flexible", load="high", category="study", priority=2),
+    ]
+    default_res = build_schedule(tasks, "09:00", "15:00")
+    leveled_res = build_schedule(tasks, "09:00", "15:00", fatigue_level=level)
+    assert leveled_res.tasks == default_res.tasks
+    assert leveled_res.rests_added == default_res.rests_added
+
+
+def test_plan_endpoint_passes_fatigue_level_to_scheduler():
+    from app.models import ExtractionResult
+
+    class StubExtractor:
+        name = "stub"
+
+        async def extract(self, req):
+            return ExtractionResult(tasks=[
+                ExtractedTask(title="Курсова", duration_min=60, type="flexible", load="high", category="study"),
+                ExtractedTask(title="Лабораторна", duration_min=60, type="flexible", load="high", category="study"),
+            ])
+
+    app.dependency_overrides[get_extractor] = lambda: StubExtractor()
+    tired = client.post("/api/plan", json={"message": "курсова і лабораторна", "fatigue_level": 2}).json()
+    default = client.post("/api/plan", json={"message": "курсова і лабораторна"}).json()
+
+    assert any(t["title"] == "Відпочинок" for t in tired["tasks"])
+    assert not any(t["title"] == "Відпочинок" for t in default["tasks"])

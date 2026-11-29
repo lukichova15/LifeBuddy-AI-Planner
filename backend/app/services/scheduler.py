@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from app.models import ExtractedTask, ScheduledTask, to_hhmm, to_minutes
 
 MAX_HEAVY_STREAK = 120
+LOW_ENERGY_HEAVY_STREAK = 60
 REST_MIN = 20
 IDLE_RESETS_STREAK = 15
 MIN_COMPRESSED = 15
@@ -83,7 +84,7 @@ def _chain_after(placed: list[_Slot], cur: int) -> int:
 
 
 def _place(task: ExtractedTask, original: int, placed: list[_Slot], day_start: int, day_end: int,
-           not_before: int = 0) -> bool:
+           not_before: int = 0, max_heavy_streak: int = MAX_HEAVY_STREAK, rest_min: int = REST_MIN) -> bool:
     duration = task.duration_min
     lo = max(day_start, not_before, to_minutes(task.earliest) if task.earliest else day_start)
     hi = min(day_end, to_minutes(task.deadline) if task.deadline else day_end)
@@ -96,18 +97,18 @@ def _place(task: ExtractedTask, original: int, placed: list[_Slot], day_start: i
         start, with_rest = c, False
         if heavy:
             before = _chain_before(placed, c)
-            if before > 0 and before + duration > MAX_HEAVY_STREAK:
-                start, with_rest = c + REST_MIN, True
+            if before > 0 and before + duration > max_heavy_streak:
+                start, with_rest = c + rest_min, True
         end = start + duration
         if end > hi or _overlaps(placed, c, end):
             continue
         if heavy:
             before = 0 if with_rest else _chain_before(placed, start)
             after = _chain_after(placed, end)
-            if after > 0 and before + duration + after > MAX_HEAVY_STREAK:
+            if after > 0 and before + duration + after > max_heavy_streak:
                 continue
         if with_rest:
-            placed.append(_Slot(c, c + REST_MIN, "low", "rest", "Відпочинок", "rest"))
+            placed.append(_Slot(c, c + rest_min, "low", "rest", "Відпочинок", "rest"))
         placed.append(_Slot(start, end, task.load, "flexible", task.title, task.category, original))
         return True
     return False
@@ -179,7 +180,8 @@ def _free_gaps(placed: list[_Slot], lo: int, hi: int) -> list[tuple[int, int]]:
     return gaps
 
 
-def _place_split(task: ExtractedTask, placed: list[_Slot], day_start: int, day_end: int, not_before: int) -> bool:
+def _place_split(task: ExtractedTask, placed: list[_Slot], day_start: int, day_end: int, not_before: int,
+                 max_heavy_streak: int = MAX_HEAVY_STREAK, rest_min: int = REST_MIN) -> bool:
     """Ставить справу частинами (від 15 хв, до 3 частин) у вільні проміжки її вікна, від найранішого."""
     lo = max(day_start, not_before, to_minutes(task.earliest) if task.earliest else day_start)
     hi = min(day_end, to_minutes(task.deadline) if task.deadline else day_end)
@@ -198,7 +200,8 @@ def _place_split(task: ExtractedTask, placed: list[_Slot], day_start: int, day_e
             if chunk < MIN_CHUNK:
                 continue
         part = task.model_copy(update={"duration_min": chunk, "earliest": to_hhmm(a), "deadline": to_hhmm(b)})
-        if _place(part, task.duration_min, placed, day_start, day_end):
+        if _place(part, task.duration_min, placed, day_start, day_end,
+                  max_heavy_streak=max_heavy_streak, rest_min=rest_min):
             remaining -= chunk
             parts += 1
     if remaining > 0:
@@ -208,7 +211,8 @@ def _place_split(task: ExtractedTask, placed: list[_Slot], day_start: int, day_e
 
 
 def _attempt(fixed: list[_Slot], flexible: list[ExtractedTask], durations: list[int],
-             start: int, end: int) -> tuple[list[_Slot], list[int]]:
+             start: int, end: int, max_heavy_streak: int = MAX_HEAVY_STREAK,
+             rest_min: int = REST_MIN) -> tuple[list[_Slot], list[int]]:
     placed = [_Slot(s.start, s.end, s.load, s.kind, s.title, s.category) for s in fixed]
     ends: dict[str, int] = {}
     failed = []
@@ -217,11 +221,14 @@ def _attempt(fixed: list[_Slot], flexible: list[ExtractedTask], durations: list[
         not_before = ends.get((task.after or "").lower(), 0)
         before = len(placed)
         if task.category in SPLITTABLE and task.load != "high":
-            ok = _place_split(shrunk, placed, start, end, not_before)  # легкі справи заповнюють дірки
+            ok = _place_split(shrunk, placed, start, end, not_before,
+                              max_heavy_streak=max_heavy_streak, rest_min=rest_min)  # легкі справи заповнюють дірки
         else:
-            ok = _place(shrunk, task.duration_min, placed, start, end, not_before)
+            ok = _place(shrunk, task.duration_min, placed, start, end, not_before,
+                        max_heavy_streak=max_heavy_streak, rest_min=rest_min)
             if not ok and task.category in SPLITTABLE:
-                ok = _place_split(shrunk, placed, start, end, not_before)  # розумова праця — лише якщо цілою не влізла
+                ok = _place_split(shrunk, placed, start, end, not_before,
+                                  max_heavy_streak=max_heavy_streak, rest_min=rest_min)  # розумова праця — лише якщо цілою не влізла
         if ok:
             for slot in placed[before:]:
                 if slot.kind == "flexible":
@@ -239,7 +246,16 @@ def _window(task: ExtractedTask, start: int, end: int) -> tuple[int, int]:
     return lo, hi
 
 
-def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str) -> ScheduleResult:
+def _fatigue_thresholds(fatigue_level: int | None) -> tuple[int, int]:
+    """Пороги безперервної розумової праці та довжини автоперерви для заданого рівня стану (1–5)."""
+    if fatigue_level is not None and fatigue_level <= 2:
+        return LOW_ENERGY_HEAVY_STREAK, REST_MIN
+    return MAX_HEAVY_STREAK, REST_MIN
+
+
+def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str,
+                   fatigue_level: int | None = None) -> ScheduleResult:
+    max_heavy_streak, rest_min = _fatigue_thresholds(fatigue_level)
     start, end = to_minutes(day_start), to_minutes(day_end)
     fixed = [
         _Slot(to_minutes(t.fixed_start), to_minutes(t.fixed_end), t.load, "fixed", t.title, t.category)
@@ -251,7 +267,7 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
     def durations() -> list[int]:
         return [_scaled(t, f) for t, f in zip(flexible, factors)]
 
-    placed, failed = _attempt(fixed, flexible, durations(), start, end)
+    placed, failed = _attempt(fixed, flexible, durations(), start, end, max_heavy_streak, rest_min)
 
     # Скорочуємо лише справи, що претендують на той самий проміжок, що й невлізлі, — найменш важливі першими
     for _ in range(4 * len(flexible) + 1):
@@ -269,7 +285,7 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
         for i in candidates:
             if flexible[i].priority == least_important:
                 factors[i] = NEXT_FACTOR[factors[i]]
-        placed, failed = _attempt(fixed, flexible, durations(), start, end)
+        placed, failed = _attempt(fixed, flexible, durations(), start, end, max_heavy_streak, rest_min)
 
     # Скорочення могло звільнити більше часу, ніж треба: повертаємо по 15 хв, поки все вміщається.
     # Спершу важливіші справи (по колу, щоб курсова й лабораторна росли разом), потім менш важливі.
@@ -284,7 +300,8 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str)
                         continue
                     trial = current.copy()
                     trial[i] = min(t.duration_min, current[i] + 15)
-                    trial_placed, trial_failed = _attempt(fixed, flexible, trial, start, end)
+                    trial_placed, trial_failed = _attempt(fixed, flexible, trial, start, end,
+                                                          max_heavy_streak, rest_min)
                     if not trial_failed:
                         current, placed, grew = trial, trial_placed, True
 
