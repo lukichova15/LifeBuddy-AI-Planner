@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lukichova.lifebuddy.data.PlanException
 import com.lukichova.lifebuddy.data.PlanRepository
+import com.lukichova.lifebuddy.data.noTasksMessage
+import androidx.core.app.NotificationManagerCompat
 import com.lukichova.lifebuddy.data.dto.PlanContextDto
 import com.lukichova.lifebuddy.data.dto.PlanRequestDto
 import com.lukichova.lifebuddy.data.dto.PlanResponseDto
@@ -48,6 +50,8 @@ sealed interface RequestState {
         val message: String,
         val pendingRequest: PendingPlanRequest? = null,
     ) : RequestState
+    /** ЛР7 (D43): запит успішний, але AI не знайшов справ — план дня не змінюється. */
+    data class NoResult(val message: String) : RequestState
 }
 
 /** ЛР6: стан чату з Бадді (правки плану командою). */
@@ -103,6 +107,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var historyMessageId by mutableStateOf(0)
         private set
     var editState by mutableStateOf<EditState>(EditState.Idle)
+        private set
+    /** ЛР7 (D44): чи дозволені сповіщення. Оновлюється при поверненні в застосунок (MainActivity.onResume). */
+    var notificationsAllowed by mutableStateOf(NotificationManagerCompat.from(app).areNotificationsEnabled())
         private set
 
     val selectedPlan: Plan? get() = plans[selectedDate.toString()]
@@ -179,11 +186,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         planJob = viewModelScope.launch {
             planState = try {
                 val created = repository.createPlanWithResponse(message, date, settings, level, context)
-                savePlan(created.plan)
-                if (isCompletePlan(created.response)) {
-                    saveToHistorySafely(date, created.request, created.response)
+                val noTasks = noTasksMessage(created.response)
+                if (noTasks != null) {
+                    // D43: порожня відповідь AI більше не затирає вже складений план дня
+                    RequestState.NoResult(noTasks)
+                } else {
+                    savePlan(created.plan)
+                    if (isCompletePlan(created.response)) {
+                        saveToHistorySafely(date, created.request, created.response)
+                    }
+                    RequestState.Idle
                 }
-                RequestState.Idle
             } catch (e: PlanException) {
                 RequestState.Error(
                     message = e.userMessage,
@@ -412,7 +425,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (cityChanged) loadWeather()
     }
 
-    fun sendTestNotification() = Reminders.showTest(getApplication())
+    fun sendTestNotification() {
+        refreshNotificationPermission()
+        if (!notificationsAllowed) {
+            showHistoryMessage("Сповіщення вимкнені для LifeBuddy. Натисни «Відкрити налаштування сповіщень» вище.")
+            return
+        }
+        Reminders.showTest(getApplication())
+    }
+
+    fun refreshNotificationPermission() {
+        notificationsAllowed = NotificationManagerCompat.from(getApplication<Application>()).areNotificationsEnabled()
+    }
+
+    /** ЛР7 (D44): користувач відповів на системний запит дозволу. План працює і без нього. */
+    fun onNotificationPermissionResult(granted: Boolean) {
+        refreshNotificationPermission()
+        if (!granted) {
+            showHistoryMessage("Без дозволу нагадувань не буде, але план працює як завжди. Увімкнути — в Налаштуваннях.")
+        }
+    }
 
     // ---------- Погода ----------
 

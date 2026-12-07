@@ -17,6 +17,9 @@
 | Unit Android (ЛР6) | DTO контексту (поле є / немає), `buildPlanContext`, мапінг `context` з пропуском битих елементів, старі плани й налаштування читаються, `EditResponseDto` → `EditOutcome`, `PlanRepository.editPlan` (запит, текст помилки backend, битий JSON) | `Lab6ContextAndEditTest.kt` (14), `PlanDisplayTest.kt` (2) |
 | Контекст плану (ЛР6, А) | Дорога впритул, фіксовані на місці, уточнення, погода, збої карт/погоди, адаптери Nominatim/OSRM на `httpx.MockTransport`, валідація `context` | `test_lab6_context.py` (43), фейки в `tests/fakes.py` |
 | Правки через чат (ЛР6, Б) | Mock-парсер, пошук цілі, редактор (мінімальні зміни, фіксовані не рухаються, атомарність, дорога разом зі справою), сервіс, API, контрольний набір | `test_lab6_edit.py` (41), `tests/eval/edit_commands.json` |
+| ЛР7 | Контракт «немає результату», 422 без stack trace, контрольний набір AI на mock; Android — `noTasksMessage` | `test_lab7.py` (3), `Lab7NoResultTest.kt` (4) |
+| Оцінка ЛР7 | 10 команд правки (6/2/2) + 5 прикладів базової функції, час кожного | `python -m scripts.eval_lab7 [--provider gemini]` → `docs/lab7/eval_ai_*.md` |
+| Функціональні ЛР7 | 10 ручних перевірок фінальної збірки | `docs/lab7/functional-tests.md` |
 | Оцінка ЛР6 | До/після для А; точність розбору 20 команд для Б | `python -m scripts.eval_context [--live]`, `python -m scripts.eval_edit [--provider gemini]` |
 
 ## Що обов'язково має бути покрито тестами
@@ -135,3 +138,7 @@ gradlew.bat assembleDebug                # збірка
 | E3 | Чат: «хочу морозиво» | Підказка з прикладами, план без змін |
 | E4 | Чат при зупиненому Gemini (неправильний ключ) | Зміна виконана, повідомлення починається з «AI зараз недоступний…» |
 | E5 | Попередній сценарій: звичайний план без context | Як у ЛР5 (регресія) |
+
+## Кількість тестів після ЛР7
+- Backend: **191** (188 + 3 `test_lab7.py`).
+- Android unit: **56** (52 + 4 `Lab7NoResultTest`), інструментальні Room: 11.

@@ -52,7 +52,7 @@ enum class Tab(val label: String, val emoji: String, val title: String) {
 fun LifeBuddyApp(vm: AppViewModel = viewModel()) {
     var tab by rememberSaveable { mutableStateOf(Tab.PLAN) }
     val snackbarHostState = remember { SnackbarHostState() }
-    RequestNotificationPermission()
+    RequestNotificationPermission(vm::onNotificationPermissionResult)
 
     LaunchedEffect(vm.historyMessageId) {
         val message = vm.historyMessage ?: return@LaunchedEffect
@@ -113,15 +113,21 @@ fun LifeBuddyApp(vm: AppViewModel = viewModel()) {
     }
 }
 
-/** На Android 13+ дозвіл на сповіщення треба попросити явно. */
+/** На Android 13+ дозвіл на сповіщення треба попросити явно. ЛР7 (D44): відповідь передається у ViewModel. */
 @Composable
-private fun RequestNotificationPermission() {
+private fun RequestNotificationPermission(onResult: (Boolean) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var asked by rememberSaveable { mutableStateOf(false) } // не питати знову після повороту екрана
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onResult(granted)
+    }
     LaunchedEffect(Unit) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!granted && !asked) {
+            asked = true
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }

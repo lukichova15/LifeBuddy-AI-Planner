@@ -94,6 +94,11 @@ fun PlanScreen(vm: AppViewModel, onOpenEnergy: () -> Unit) {
     // коли план уже є, опис дня згорнуто в один рядок
     var showInput by rememberSaveable(vm.selectedDate, plan == null) { mutableStateOf(plan == null) }
 
+    // ЛР7 (D43): AI не знайшов справ — знову відкриваємо опис дня, щоб його можна було виправити
+    LaunchedEffect(vm.planState) {
+        if (vm.planState is RequestState.NoResult) showInput = true
+    }
+
     // відповідь Бадді на команду — у бульбашці нагорі, тож прокручуємо до неї
     LaunchedEffect(vm.editState) {
         if (vm.editState is EditState.Done || vm.editState is EditState.Error) listState.animateScrollToItem(0)
@@ -139,6 +144,9 @@ fun PlanScreen(vm: AppViewModel, onOpenEnergy: () -> Unit) {
                         onRetry = vm::retry,
                         onSavePending = if (state.pendingRequest != null) vm::saveErrorAsPending else null,
                     )
+                }
+                is RequestState.NoResult -> item {
+                    NoResultBlock(state.message, planKept = plan != null, onExample = vm::fillExample)
                 }
                 RequestState.Idle -> Unit
             }
@@ -513,6 +521,24 @@ private fun LoadingBlock() {
         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.outline)
         Spacer(Modifier.width(12.dp))
         Text("Бадді складає план… це може зайняти кілька секунд", color = MaterialTheme.colorScheme.onBackground)
+    }
+}
+
+/** ЛР7 (D43): успішна відповідь без придатного результату — це не помилка, тому жовта картка, а не червона. */
+@Composable
+private fun NoResultBlock(message: String, planKept: Boolean, onExample: () -> Unit) {
+    BuddyCard(Modifier.fillMaxWidth(), background = Lemon, shadow = 3.dp) {
+        Column {
+            Text("🤔 $message", style = MaterialTheme.typography.bodyMedium, color = Ink)
+            if (planKept) {
+                Spacer(Modifier.height(6.dp))
+                Text("Твій попередній план на цей день не змінено.", style = MaterialTheme.typography.bodySmall, color = Ink)
+            }
+            Spacer(Modifier.height(12.dp))
+            BuddyButton(onClick = onExample, container = MaterialTheme.colorScheme.surface) {
+                Text("Вставити приклад")
+            }
+        }
     }
 }
 

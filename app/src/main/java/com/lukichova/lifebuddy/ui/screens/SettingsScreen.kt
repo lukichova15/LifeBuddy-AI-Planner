@@ -24,6 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.unit.dp
 import com.lukichova.lifebuddy.BuildConfig
 import com.lukichova.lifebuddy.model.TRANSPORTS
@@ -100,6 +103,17 @@ fun SettingsScreen(vm: AppViewModel) {
                             label = { Text("$option хв") },
                         )
                     }
+                }
+                // ЛР7 (D44): відмова в дозволі — пояснення і шлях, як його надати
+                if (!vm.notificationsAllowed) {
+                    val context = LocalContext.current
+                    Text(
+                        "🔕 Android не дозволяє LifeBuddy показувати сповіщення, тому нагадування не прийдуть. " +
+                            "План працює і без них.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    BuddyButton(onClick = { openNotificationSettings(context) }) { Text("Відкрити налаштування сповіщень") }
                 }
                 BuddyOutlinedButton(onClick = vm::sendTestNotification) { Text("Надіслати тестове нагадування") }
                 Text(
@@ -179,5 +193,20 @@ fun SettingsScreen(vm: AppViewModel) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Відкриває системні налаштування сповіщень LifeBuddy (або сторінку застосунку на старих версіях). */
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        val details = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(android.net.Uri.fromParts("package", context.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(details)
     }
 }
