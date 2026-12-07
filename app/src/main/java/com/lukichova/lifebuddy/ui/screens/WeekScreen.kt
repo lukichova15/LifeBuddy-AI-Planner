@@ -28,6 +28,8 @@ import com.lukichova.lifebuddy.model.Plan
 import com.lukichova.lifebuddy.model.TaskType
 import com.lukichova.lifebuddy.model.WarningLevel
 import com.lukichova.lifebuddy.ui.AppViewModel
+import com.lukichova.lifebuddy.ui.components.BuddyCard
+import com.lukichova.lifebuddy.ui.theme.Lilac
 import java.time.LocalDate
 
 /** Тиждень: огляд навантаження на 7 днів уперед. */
@@ -35,7 +37,7 @@ import java.time.LocalDate
 fun WeekScreen(vm: AppViewModel, onOpenDay: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 20.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -62,13 +64,12 @@ fun WeekScreen(vm: AppViewModel, onOpenDay: () -> Unit) {
 
 @Composable
 private fun DayCard(date: LocalDate, plan: Plan?, selected: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    BuddyCard(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        background = if (selected) Lilac else MaterialTheme.colorScheme.surface,
+        shadow = if (plan != null) 4.dp else 0.dp,
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column {
             Text(date.fullLabel(), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             if (plan == null) {

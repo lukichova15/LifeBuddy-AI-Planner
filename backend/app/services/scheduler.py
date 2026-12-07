@@ -20,7 +20,7 @@
 """
 from dataclasses import dataclass, field
 
-from app.models import ExtractedTask, ScheduledTask, to_hhmm, to_minutes
+from app.domain.models import ExtractedTask, ScheduledTask, to_hhmm, to_minutes
 
 MAX_HEAVY_STREAK = 120
 LOW_ENERGY_HEAVY_STREAK = 60
@@ -115,13 +115,17 @@ def _place(task: ExtractedTask, original: int, placed: list[_Slot], day_start: i
 
 
 def _min_duration(task: ExtractedTask) -> int:
-    return min(task.duration_min, MIN_BY_CATEGORY.get(task.category, MIN_COMPRESSED))
+    # ЛР6: дорогу, вбудовану в справу, не скорочуємо — скорочується лише сама справа
+    overhead = task.travel_overhead_min
+    return min(task.duration_min, overhead + MIN_BY_CATEGORY.get(task.category, MIN_COMPRESSED))
 
 
 def _scaled(task: ExtractedTask, factor: float) -> int:
     if factor >= 1:
         return task.duration_min
-    return min(task.duration_min, max(_min_duration(task), int(round(task.duration_min * factor / 5)) * 5))
+    overhead = task.travel_overhead_min
+    core = task.duration_min - overhead
+    return min(task.duration_min, max(_min_duration(task), overhead + int(round(core * factor / 5)) * 5))
 
 
 def _with_duration(task: ExtractedTask, duration: int) -> ExtractedTask:
@@ -141,6 +145,19 @@ def _infer_dependencies(tasks: list[ExtractedTask]) -> list[ExtractedTask]:
                 match = cooking[0]
             if match is not None:
                 t = t.model_copy(update={"after": match.title})
+        result.append(t)
+    return result
+
+
+LUNCH_EARLIEST = "11:30"
+
+
+def _meal_windows(tasks: list[ExtractedTask]) -> list[ExtractedTask]:
+    """ЛР6: обід без заданого часу — не раніше 11:30 (раніше гнучкий обід міг стати о 7:00)."""
+    result = []
+    for t in tasks:
+        if t.type == "flexible" and t.category == "food" and "обід" in t.title.lower() and not t.earliest:
+            t = t.model_copy(update={"earliest": LUNCH_EARLIEST})
         result.append(t)
     return result
 
@@ -220,13 +237,14 @@ def _attempt(fixed: list[_Slot], flexible: list[ExtractedTask], durations: list[
         shrunk = _with_duration(task, durations[i])
         not_before = ends.get((task.after or "").lower(), 0)
         before = len(placed)
-        if task.category in SPLITTABLE and task.load != "high":
+        splittable = task.category in SPLITTABLE and task.travel_overhead_min == 0  # ЛР6: справу з дорогою не ділимо
+        if splittable and task.load != "high":
             ok = _place_split(shrunk, placed, start, end, not_before,
                               max_heavy_streak=max_heavy_streak, rest_min=rest_min)  # легкі справи заповнюють дірки
         else:
             ok = _place(shrunk, task.duration_min, placed, start, end, not_before,
                         max_heavy_streak=max_heavy_streak, rest_min=rest_min)
-            if not ok and task.category in SPLITTABLE:
+            if not ok and splittable:
                 ok = _place_split(shrunk, placed, start, end, not_before,
                                   max_heavy_streak=max_heavy_streak, rest_min=rest_min)  # розумова праця — лише якщо цілою не влізла
         if ok:
@@ -261,7 +279,7 @@ def build_schedule(extracted: list[ExtractedTask], day_start: str, day_end: str,
         _Slot(to_minutes(t.fixed_start), to_minutes(t.fixed_end), t.load, "fixed", t.title, t.category)
         for t in extracted if t.type == "fixed"
     ]
-    flexible = _order(_infer_dependencies([t for t in extracted if t.type == "flexible"]))
+    flexible = _order(_infer_dependencies(_meal_windows([t for t in extracted if t.type == "flexible"])))
     factors = [1.0] * len(flexible)
 
     def durations() -> list[int]:

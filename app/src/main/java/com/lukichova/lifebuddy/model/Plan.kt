@@ -45,7 +45,43 @@ data class Plan(
     val processingMs: Long,
     val sourceMessage: String = "",
     val fatigueLevel: Int? = null,
+    // ЛР6: що змінив контекст (дорога, погода, уточнення). null — план без контексту або збережений до ЛР6.
+    val context: PlanContextInfo? = null,
 )
+
+// ---------- ЛР6: контекст плану ----------
+
+data class Trip(
+    val task: String,
+    val place: String,
+    val minutes: Int,
+    val estimated: Boolean,
+    val address: String? = null, // яке місце обрав Бадді — показується під справою
+)
+
+data class ContextWeather(val description: String, val tMax: Double, val rainProbability: Int)
+
+data class ClarificationOption(val label: String, val value: String)
+
+data class Clarification(
+    val task: String,
+    val place: String,
+    val reason: String, // ambiguous | not_found | no_home | home_not_found
+    val question: String,
+    val options: List<ClarificationOption>,
+)
+
+data class PlanContextInfo(
+    val transport: String,
+    val travelTotalMin: Int,
+    val trips: List<Trip>,
+    val weather: ContextWeather?,
+    val clarifications: List<Clarification>,
+    val tips: List<String>? = null, // що дописати Бадді, щоб розклад був точнішим (null — план до D41)
+)
+
+/** Спосіб пересування: значення API → підпис у налаштуваннях. */
+val TRANSPORTS = listOf("walk" to "Пішки", "bike" to "Велосипед", "transit" to "Транспорт", "car" to "Авто")
 
 data class WeatherDay(
     val date: String,
@@ -69,6 +105,10 @@ data class Settings(
     val remindersEnabled: Boolean = true,
     val reminderMinutes: Int = 5,
     val city: String = "",
+    // ЛР6: дорога в плані
+    val home: String = "",
+    val transport: String = "walk",
+    val places: Map<String, String> = emptyMap(), // запам'ятовані уточнення: «Сільпо» → «lat,lon»
 )
 
 fun minutesOf(hhmm: String): Int {

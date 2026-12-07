@@ -5,11 +5,11 @@ os.environ["AI_PROVIDER"] = "mock"  # тести не ходять у мереж
 import pytest
 from fastapi.testclient import TestClient
 
-from app.errors import AIServiceError
+from app.domain.errors import AIServiceError
 from app.main import app
-from app.models import ExtractedTask, to_minutes
-from app.routers.plan import get_extractor
-from app.services.ai_extractor import parse_ai_response
+from app.domain.models import ExtractedTask, to_minutes
+from app.api.dependencies import get_extractor
+from app.infrastructure.providers.gemini import parse_ai_response
 from app.services.scheduler import build_schedule
 
 client = TestClient(app, raise_server_exceptions=False)
@@ -182,8 +182,8 @@ def test_analyze_validation():
 
 
 def test_weather_ok(monkeypatch):
-    from app.models import WeatherDay, WeatherResponse
-    import app.routers.weather as weather_router
+    from app.schemas.weather import WeatherDay, WeatherResponse
+    import app.api.routes.weather as weather_router
 
     async def fake(city):
         return WeatherResponse(city="Київ", current_temp=3.5, description="Хмарно",
@@ -195,8 +195,8 @@ def test_weather_ok(monkeypatch):
 
 
 def test_weather_service_error_is_controlled(monkeypatch):
-    from app.errors import ExternalServiceError
-    import app.routers.weather as weather_router
+    from app.domain.errors import ExternalServiceError
+    import app.api.routes.weather as weather_router
 
     async def broken(city):
         raise ExternalServiceError("Сервіс погоди тимчасово недоступний.")
@@ -206,7 +206,7 @@ def test_weather_service_error_is_controlled(monkeypatch):
 
 
 def test_weather_tip_rules():
-    from app.models import WeatherDay
+    from app.schemas.weather import WeatherDay
     from app.services.weather import _tip
     assert "парасолю" in _tip(WeatherDay(date="d", t_min=5, t_max=10, rain_probability=80, description=""))
     assert "тепліше" in _tip(WeatherDay(date="d", t_min=-8, t_max=-2, rain_probability=0, description=""))
@@ -320,7 +320,7 @@ def test_ai_overload_case_with_sleep_prep_gives_coursework_real_time():
 
 
 def test_unrequested_sleep_prep_is_dropped():
-    from app.routers.plan import _drop_unrequested
+    from app.services.plan_service import drop_unrequested as _drop_unrequested
     t = ExtractedTask(title="Підготовка до сну", duration_min=20, type="flexible", load="low")
     assert _drop_unrequested([t], "пари, робота, 23:00 сон") == []
     assert _drop_unrequested([t], "книга, підготовка до сну 23:30") == [t]
@@ -397,7 +397,7 @@ def test_scheduler_normal_fatigue_matches_default(level):
 
 
 def test_plan_endpoint_passes_fatigue_level_to_scheduler():
-    from app.models import ExtractionResult
+    from app.domain.models import ExtractionResult
 
     class StubExtractor:
         name = "stub"
@@ -441,7 +441,7 @@ def test_analyze_low_fatigue_lowers_energy_and_adds_advice(level):
 
 
 def test_plan_endpoint_passes_fatigue_level_to_analyzer():
-    from app.models import ExtractionResult
+    from app.domain.models import ExtractionResult
 
     class StubExtractor:
         name = "stub"
@@ -487,10 +487,10 @@ def test_low_fatigue_has_no_mental_block_over_60_min(level):
 
 def test_real_day_without_fatigue_level_is_unchanged():
     import asyncio
-    from app.models import PlanRequest
-    from app.routers.plan import _dedupe, _drop_unrequested, _resolve_day
+    from app.schemas.plan import PlanRequest
+    from app.services.plan_service import dedupe as _dedupe, drop_unrequested as _drop_unrequested, resolve_day as _resolve_day
     from app.services.analysis import analyze
-    from app.services.mock_extractor import MockExtractor
+    from app.infrastructure.providers.mock import MockExtractor
 
     extraction = asyncio.run(MockExtractor().extract(PlanRequest(message=REAL_DAY)))
     day_start, day_end = _resolve_day(PlanRequest(message=REAL_DAY), extraction)
@@ -509,3 +509,31 @@ def test_real_day_without_fatigue_level_is_unchanged():
     assert (day_start, day_end) == ("07:30", "23:30")
     assert energy_default[0].level == 100
     assert not any("Самооцінка стану" in w.text or "Низький рівень сил" in w.text for w in warnings_default)
+
+
+@pytest.mark.parametrize("message, expected_title", [
+    ("Пари з 14 до 16, потім зустрітись з друзями", "Зустрітись з друзями"),
+    ("Пари з 14 до 16, а потім зустрітись з друзями", "Зустрітись з друзями"),
+    ("Пари з 14 до 16, і потім зустрітись з друзями", "Зустрітись з друзями"),
+    ("Пари з 14 до 16 і потім зустрітись з друзями", "Зустрітись з друзями"),
+    ("Пари з 14 до 16, після цього купити продукти", "Купити продукти"),
+    ("Пари з 14 до 16, далі прибрати кімнату", "Прибрати кімнату"),
+    ("Пари з 14 до 16 потім почитати книгу", "Почитати книгу"),
+])
+def test_mock_sequence_connectors_stripped_and_scheduled_after_previous(message, expected_title):
+    import asyncio
+    from app.schemas.plan import PlanRequest
+    from app.infrastructure.providers.mock import MockExtractor
+
+    extraction = asyncio.run(MockExtractor().extract(PlanRequest(message=message)))
+    follow_up = next(t for t in extraction.tasks if t.title == expected_title)
+    assert follow_up.earliest == "16:00"
+
+    body = client.post("/api/plan", json={"message": message}).json()
+    tasks = {t["title"]: t for t in body["tasks"]}
+    assert expected_title in tasks
+    assert not any(
+        t["title"].lower().startswith(("потім", "а потім", "і потім", "після цього", "далі"))
+        for t in body["tasks"]
+    )
+    assert tasks[expected_title]["start"] >= "16:00"

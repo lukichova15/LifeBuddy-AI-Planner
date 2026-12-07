@@ -25,7 +25,10 @@ import androidx.compose.ui.unit.dp
 import com.lukichova.lifebuddy.model.Weather
 import com.lukichova.lifebuddy.ui.AppViewModel
 import com.lukichova.lifebuddy.ui.WeatherState
+import com.lukichova.lifebuddy.ui.components.BuddyCard
 import com.lukichova.lifebuddy.ui.components.EnergyChart
+import com.lukichova.lifebuddy.ui.theme.Ink
+import com.lukichova.lifebuddy.ui.theme.Sky
 import com.lukichova.lifebuddy.ui.components.WarningCard
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -38,7 +41,7 @@ fun EnergyScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 20.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text(vm.selectedDate.fullLabel(), style = MaterialTheme.typography.titleLarge) }
@@ -58,8 +61,8 @@ fun EnergyScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
 
         if (plan.energy.size >= 2) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
+                BuddyCard(Modifier.fillMaxWidth()) {
+                    Column {
                         Text("🔋 Прогноз енергії", style = MaterialTheme.typography.titleMedium)
                         val low = plan.energy.minBy { it.level }
                         val end = plan.energy.last()
@@ -92,11 +95,8 @@ fun EnergyScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
 
 @Composable
 private fun WeatherBlock(state: WeatherState, date: LocalDate, onOpenSettings: () -> Unit, onRetry: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    BuddyCard(Modifier.fillMaxWidth(), background = Sky) {
+        Column {
             when (state) {
                 WeatherState.NoCity -> {
                     Text("🌤 Погода", style = MaterialTheme.typography.titleMedium)

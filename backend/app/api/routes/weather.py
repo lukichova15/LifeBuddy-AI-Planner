@@ -1,7 +1,8 @@
 """GET /api/weather — прогноз на 3 дні і порада, що врахувати в плануванні."""
 from fastapi import APIRouter, Query
 
-from app.models import ErrorResponse, WeatherResponse
+from app.schemas.errors import ErrorResponse
+from app.schemas.weather import WeatherResponse
 from app.services.weather import get_weather
 
 router = APIRouter(prefix="/api", tags=["weather"])

@@ -1,58 +1,97 @@
 package com.lukichova.lifebuddy.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+// ЛР6: власна палітра замість динамічних кольорів Android — застосунок має свій характер.
+// outline = колір контурів і «тіні» карток (чорнило у світлій темі, кремовий у темній).
+private val LightColors = lightColorScheme(
+    // primary Material використовує і для ТЕКСТУ (TextButton, курсор, перемикачі) — тому чорнило, а не ліловий.
+    // Ліловий лишається заливкою: primaryContainer, кнопки «Бадді», вибрана вкладка.
+    primary = Ink,
+    onPrimary = Cream,
+    primaryContainer = Lilac,
+    onPrimaryContainer = Ink,
+    secondary = Mint,
+    onSecondary = Ink,
+    secondaryContainer = Mint,
+    onSecondaryContainer = Ink,
+    tertiary = Peach,
+    onTertiary = Ink,
+    tertiaryContainer = Peach,
+    onTertiaryContainer = Ink,
+    background = Cream,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    surfaceVariant = CreamDeep,
+    onSurfaceVariant = InkSoft,
+    surfaceContainer = Paper,
+    surfaceContainerHigh = Paper,
+    surfaceContainerHighest = CreamDeep,
+    surfaceContainerLow = Cream,
+    outline = Ink,
+    outlineVariant = CreamDeep,
+    error = Alert,
+    onError = Paper,
+    errorContainer = Rose,
+    onErrorContainer = Ink,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+private val DarkColors = darkColorScheme(
+    primary = Lilac,
+    onPrimary = Ink,
+    primaryContainer = Lilac,
+    onPrimaryContainer = Ink,
+    secondary = Mint,
+    onSecondary = Ink,
+    secondaryContainer = Mint,
+    onSecondaryContainer = Ink,
+    tertiary = Peach,
+    onTertiary = Ink,
+    tertiaryContainer = Peach,
+    onTertiaryContainer = Ink,
+    background = NightPaper,
+    onBackground = NightLine,
+    surface = NightCard,
+    onSurface = NightLine,
+    surfaceVariant = NightCard,
+    onSurfaceVariant = NightLine.copy(alpha = 0.75f),
+    surfaceContainer = NightCard,
+    surfaceContainerHigh = NightCard,
+    surfaceContainerHighest = NightCard,
+    surfaceContainerLow = NightPaper,
+    outline = NightLine,
+    outlineVariant = NightCard,
+    error = Rose,
+    onError = Ink,
+    errorContainer = Rose,
+    onErrorContainer = Ink,
+)
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+val BuddyShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
 fun LifeBuddyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = Typography,
-        content = content
+        shapes = BuddyShapes,
+        content = content,
     )
 }

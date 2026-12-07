@@ -1,6 +1,6 @@
 # LifeBuddy — Backend
 
-FastAPI + Pydantic. Повна інструкція із запуску, опис API і приклади — у [README в корені репозиторію](../README.md).
+FastAPI + Pydantic. Структура з ЛР5: `api/` → `services/` → `domain/` ← `infrastructure/` (див. `docs/architecture.md`, розділ 3.1, і `docs/lab5/refactoring.md`). Повна інструкція із запуску, опис API і приклади — у [README в корені репозиторію](../README.md).
 
 Швидкий старт:
 

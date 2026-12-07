@@ -3,8 +3,8 @@ import time
 
 import httpx
 
-from app.errors import ExternalServiceError
-from app.models import WeatherDay, WeatherResponse
+from app.domain.errors import CityNotFoundError, ExternalServiceError
+from app.schemas.weather import WeatherDay, WeatherResponse
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -53,7 +53,7 @@ async def get_weather(city: str) -> WeatherResponse:
             geo.raise_for_status()
             results = geo.json().get("results") or []
             if not results:
-                raise ExternalServiceError("Місто не знайдено. Перевір назву в налаштуваннях.", status=404)
+                raise CityNotFoundError("Місто не знайдено. Перевір назву в налаштуваннях.")
             place = results[0]
             forecast = await client.get(FORECAST_URL, params={
                 "latitude": place["latitude"],

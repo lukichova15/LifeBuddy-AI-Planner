@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -25,7 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lukichova.lifebuddy.BuildConfig
-import com.lukichova.lifebuddy.model.Settings
+import com.lukichova.lifebuddy.model.TRANSPORTS
+import com.lukichova.lifebuddy.ui.components.BuddyButton
+import com.lukichova.lifebuddy.ui.components.BuddyCard
+import com.lukichova.lifebuddy.ui.components.BuddyOutlinedButton
+import com.lukichova.lifebuddy.ui.components.buddyFieldColors
 import com.lukichova.lifebuddy.model.isValidTime
 import com.lukichova.lifebuddy.model.minutesOf
 import com.lukichova.lifebuddy.ui.AppViewModel
@@ -38,6 +43,8 @@ fun SettingsScreen(vm: AppViewModel) {
     var reminders by remember(current) { mutableStateOf(current.remindersEnabled) }
     var minutes by remember(current) { mutableStateOf(current.reminderMinutes) }
     var city by remember(current) { mutableStateOf(current.city) }
+    var home by remember(current) { mutableStateOf(current.home) }
+    var transport by remember(current) { mutableStateOf(current.transport) }
     var saved by remember { mutableStateOf(false) }
 
     val wakeOk = isValidTime(wake)
@@ -48,8 +55,8 @@ fun SettingsScreen(vm: AppViewModel) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BuddyCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("😴 Режим дня", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Використовується, якщо в описі дня не вказано час підйому чи сну.",
@@ -58,11 +65,13 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
+                    colors = buddyFieldColors(),
                         value = wake, onValueChange = { wake = it.take(5); saved = false },
                         label = { Text("Підйом") }, singleLine = true, isError = !wakeOk,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
+                    colors = buddyFieldColors(),
                         value = sleep, onValueChange = { sleep = it.take(5); saved = false },
                         label = { Text("Сон") }, singleLine = true, isError = !sleepOk,
                         modifier = Modifier.weight(1f),
@@ -75,8 +84,8 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BuddyCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("🔔 Нагадування", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Switch(checked = reminders, onCheckedChange = { reminders = it; saved = false })
@@ -92,7 +101,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         )
                     }
                 }
-                OutlinedButton(onClick = vm::sendTestNotification) { Text("Надіслати тестове нагадування") }
+                BuddyOutlinedButton(onClick = vm::sendTestNotification) { Text("Надіслати тестове нагадування") }
                 Text(
                     "Якщо сповіщення не з'являється, дозвольте його в налаштуваннях Android для LifeBuddy.",
                     style = MaterialTheme.typography.labelSmall,
@@ -101,20 +110,64 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BuddyCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("🌤 Погода", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
+                    colors = buddyFieldColors(),
                     value = city, onValueChange = { city = it.take(80); saved = false },
                     label = { Text("Місто") }, placeholder = { Text("Наприклад, Київ") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
+                Text(
+                    "Погода впливає на план: у дощ Бадді закладає більше часу на дорогу, у спеку переносить справи надворі на вечір.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        Button(
+        // ЛР6: дорога в плані
+        BuddyCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("📍 Дім і дорога", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Бадді сам обирає місце для справ поза домом («спортзал на Сихові», «купити продукти»), пише адресу під справою і рахує дорогу від дому і назад.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    colors = buddyFieldColors(),
+                    value = home, onValueChange = { home = it.take(200); saved = false },
+                    label = { Text("Адреса дому") }, placeholder = { Text("Наприклад, вул. Городоцька 15") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Як ти пересуваєшся:", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TRANSPORTS.forEach { (value, label) ->
+                        FilterChip(
+                            selected = transport == value,
+                            onClick = { transport = value; saved = false },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Text(
+                    "Адреси шукаються в OpenStreetMap (Nominatim, OSRM) — назви місць і адреса дому передаються цим сервісам.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        BuddyButton(
             onClick = {
-                vm.updateSettings(Settings(wake, sleep, reminders, minutes, city.trim()))
+                vm.updateSettings(
+                    current.copy(
+                        wakeTime = wake, sleepTime = sleep, remindersEnabled = reminders, reminderMinutes = minutes,
+                        city = city.trim(), home = home.trim(), transport = transport,
+                    )
+                )
                 saved = true
             },
             enabled = orderOk,

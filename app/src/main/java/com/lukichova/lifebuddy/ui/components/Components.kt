@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,11 +38,20 @@ import com.lukichova.lifebuddy.model.PlanTask
 import com.lukichova.lifebuddy.model.PlanWarning
 import com.lukichova.lifebuddy.model.TaskType
 import com.lukichova.lifebuddy.model.WarningLevel
+import com.lukichova.lifebuddy.ui.theme.CreamDeep
+import com.lukichova.lifebuddy.ui.theme.Ink
+import com.lukichova.lifebuddy.ui.theme.Lemon
+import com.lukichova.lifebuddy.ui.theme.Lilac
+import com.lukichova.lifebuddy.ui.theme.Mint
+import com.lukichova.lifebuddy.ui.theme.Paper
+import com.lukichova.lifebuddy.ui.theme.Peach
+import com.lukichova.lifebuddy.ui.theme.Rose
+import com.lukichova.lifebuddy.ui.theme.Sky
 
 fun loadColor(load: Load): Color = when (load) {
-    Load.LOW -> Color(0xFF66BB6A)
-    Load.MEDIUM -> Color(0xFFFFA726)
-    Load.HIGH -> Color(0xFFEF5350)
+    Load.LOW -> Color(0xFF4CAF7A)
+    Load.MEDIUM -> Color(0xFFF2A33A)
+    Load.HIGH -> Color(0xFFE5533D)
 }
 
 fun loadLabel(load: Load): String = when (load) {
@@ -67,71 +78,126 @@ fun categoryEmoji(task: PlanTask): String {
     }
 }
 
+/** ЛР6: пастельний колір категорії для мітки справи. */
+fun categoryColor(task: PlanTask): Color = when {
+    task.overflow -> Rose
+    task.category == Category.FREE -> Paper
+    task.type == TaskType.REST || task.category == Category.REST -> Mint
+    else -> when (task.category) {
+        Category.FOOD, Category.HYGIENE, Category.SLEEP -> Mint
+        Category.WORK, Category.STUDY -> Lilac
+        Category.CHORES -> Peach
+        Category.COMMUTE -> Sky
+        Category.LEISURE -> Lemon
+        else -> CreamDeep
+    }
+}
+
+fun categoryLabel(task: PlanTask): String = when {
+    task.category == Category.FREE -> "вільно"
+    task.type == TaskType.REST -> "відпочинок"
+    else -> when (task.category) {
+        Category.FOOD -> "їжа"
+        Category.SLEEP -> "сон"
+        Category.REST -> "відпочинок"
+        Category.WORK -> "робота"
+        Category.STUDY -> "навчання"
+        Category.CHORES -> "побут"
+        Category.COMMUTE -> "дорога"
+        Category.HYGIENE -> "догляд"
+        Category.LEISURE -> "дозвілля"
+        Category.FREE -> "вільно"
+        Category.OTHER -> "справа"
+    }
+}
+
 @Composable
-fun TaskCard(task: PlanTask, onClick: () -> Unit) {
-    val container = when {
-        task.overflow -> MaterialTheme.colorScheme.errorContainer
-        task.type == TaskType.REST -> MaterialTheme.colorScheme.secondaryContainer
-        task.type == TaskType.FIXED -> MaterialTheme.colorScheme.surfaceVariant
+fun TaskCard(task: PlanTask, address: String? = null, travel: String? = null, onClick: () -> Unit) {
+    val outline = MaterialTheme.colorScheme.outline
+    val isFree = task.category == Category.FREE
+    val isCommute = task.category == Category.COMMUTE
+    val background = when {
+        task.overflow -> Rose
+        isFree || isCommute -> MaterialTheme.colorScheme.background
         else -> MaterialTheme.colorScheme.surface
     }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = container),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    val onBackground = if (task.overflow) Ink else MaterialTheme.colorScheme.onSurface
+    // вільний час і дорога — «легші» картки без тіні, щоб справи виділялися
+    val frame = if (isFree || isCommute) {
+        Modifier.clip(BuddyShape).background(background).border(2.dp, outline.copy(alpha = 0.45f), BuddyShape)
+    } else {
+        Modifier.buddyFrame(outline, background, shadow = if (task.type == TaskType.FIXED) 4.dp else 3.dp)
+    }
+    Row(
+        Modifier.fillMaxWidth().then(frame).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(6.dp).fillMaxHeight().background(loadColor(task.load)))
-            Column(Modifier.padding(12.dp).width(52.dp)) {
-                Text(task.start, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(task.end, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.width(48.dp)) {
+            Text(task.start, style = MaterialTheme.typography.titleSmall, color = onBackground)
+            Text(task.end, style = MaterialTheme.typography.bodySmall, color = onBackground.copy(alpha = 0.7f))
+        }
+        Box(
+            Modifier.size(width = 6.dp, height = 36.dp).clip(RoundedCornerShape(3.dp)).background(loadColor(task.load)),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                (if (task.type == TaskType.FIXED) "📌 " else "") + task.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isFree || isCommute) FontWeight.Medium else FontWeight.Bold,
+                color = onBackground,
+            )
+            val details = if (isFree) {
+                listOf("${task.durationMin} хв", "відпочинь або зроби щось наперед")
+            } else buildList {
+                add("${task.durationMin} хв")
+                if (task.type == TaskType.FIXED) add("фіксована")
+                if (task.type != TaskType.REST && !isCommute) add(loadLabel(task.load).lowercase() + " навантаження")
+                if (task.compressed && task.originalDuration != null) add("скорочено з ${task.originalDuration} хв")
+                if (task.overflow) add("після часу сну")
+                if (task.edited) add("✏️ змінено")
             }
-            Text(categoryEmoji(task), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.padding(vertical = 12.dp).padding(end = 12.dp).weight(1f)) {
-                Text(task.title, style = MaterialTheme.typography.bodyLarge)
-                val details = if (task.category == Category.FREE) {
-                    listOf("${task.durationMin} хв", "відпочинь або зроби щось наперед")
-                } else buildList {
-                    add(if (task.type == TaskType.FIXED) "Фіксована" else "${task.durationMin} хв")
-                    if (task.type != TaskType.REST) add(loadLabel(task.load).lowercase() + " навантаження")
-                    if (task.compressed && task.originalDuration != null) add("скорочено з ${task.originalDuration} хв")
-                    if (task.overflow) add("після часу сну")
-                    if (task.edited) add("✏️ змінено")
-                }
-                Text(
-                    details.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                color = onBackground.copy(alpha = 0.75f))
+            if (!travel.isNullOrBlank()) {
+                Text(travel, style = MaterialTheme.typography.bodySmall, color = onBackground, maxLines = 1)
+            }
+            if (!address.isNullOrBlank()) {
+                Text("📍 $address", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+                    color = onBackground, maxLines = 2)
             }
         }
+        BuddyTag(categoryEmoji(task) + " " + categoryLabel(task), categoryColor(task))
     }
 }
 
 @Composable
 fun WarningCard(warning: PlanWarning) {
     val (emoji, container) = when (warning.level) {
-        WarningLevel.CRITICAL -> "⛔" to MaterialTheme.colorScheme.errorContainer
-        WarningLevel.WARNING -> "⚠️" to Color(0x33FFA726)
-        WarningLevel.INFO -> "💡" to MaterialTheme.colorScheme.surfaceVariant
+        WarningLevel.CRITICAL -> "⛔" to Rose
+        WarningLevel.WARNING -> "⚠️" to Lemon
+        WarningLevel.INFO -> "💡" to Sky
     }
-    Card(colors = CardDefaults.cardColors(containerColor = container), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp)) {
-            Text(emoji)
-            Spacer(Modifier.width(10.dp))
-            Text(warning.text, style = MaterialTheme.typography.bodyMedium)
-        }
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(BuddyShape)
+            .background(container)
+            .border(2.dp, MaterialTheme.colorScheme.outline, BuddyShape)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(emoji)
+        Text(warning.text, style = MaterialTheme.typography.bodyMedium, color = Ink)
     }
 }
 
 /** Графік прогнозу енергії. Червона зона — нижче 30%. */
 @Composable
 fun EnergyChart(points: List<EnergyPoint>, modifier: Modifier = Modifier) {
-    val lineColor = MaterialTheme.colorScheme.primary
-    val fillColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val lowZone = Color(0x26EF5350)
+    val lineColor = MaterialTheme.colorScheme.outline
+    val fillColor = Lilac.copy(alpha = 0.55f)
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+    val lowZone = Rose.copy(alpha = 0.45f)
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(180.dp)) {
             if (points.size < 2) return@Canvas

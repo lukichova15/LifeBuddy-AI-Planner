@@ -4,7 +4,7 @@
 Прогноз енергії — проста евристична модель, а не медичний показник:
 старт залежить від тривалості сну, розумова праця знижує рівень, відпочинок і їжа — відновлюють.
 """
-from app.models import EnergyPoint, PlanWarning, ScheduledTask, to_hhmm, to_minutes
+from app.domain.models import EnergyPoint, PlanWarning, ScheduledTask, to_hhmm, to_minutes
 
 DAY = 24 * 60
 LEVEL_ORDER = {"critical": 0, "warning": 1, "info": 2}

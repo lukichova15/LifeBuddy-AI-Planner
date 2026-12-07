@@ -1,15 +1,26 @@
-"""Запасний «AI» на правилах: працює без ключа та інтернету (демо, тести, вичерпаний ліміт)."""
+"""MockExtractor — реалізація TaskExtractor на правилах: працює без ключа та інтернету.
+
+Використовується як основний провайдер у mock-режимі (демо, тести) і як резервний у FallbackExtractor,
+коли Gemini недоступний. ЛР6: додано правила для місця справи (location) і справ надворі (outdoor)."""
 import re
 
-from app.models import ExtractedTask, ExtractionResult, PlanRequest
+from app.domain.context import VENUE_TYPES, venue_for
+from app.domain.models import ExtractedTask, ExtractionQuery, ExtractionResult
 
 TIME_RANGE = re.compile(
     r"(?:з\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:до|-|–)\s*(\d{1,2})(?:[:.](\d{2}))?", re.IGNORECASE
 )
 # крапка/кома розділяє речення, якщо після неї пробіл або вона не між цифрами (9.30 — це час)
-SPLIT = re.compile(r"[;\n!?]|[.,](?=\s|$)|(?<!\d)[.,](?!\d)|\s+(?:і|й|та|а також)\s+", re.IGNORECASE)
+SPLIT = re.compile(
+    r"[;\n!?]|[.,](?=\s|$)|(?<!\d)[.,](?!\d)|\s+(?=(?:(?:а|і)\s+потім|потім|після\s+цього|далі)\b)|\s+(?:і|й|та|а також)\s+",
+    re.IGNORECASE,
+)
 FILLER = re.compile(
     r"^(?:(?:завтра|сьогодні|треба|потрібно|необхідно|маю|мені|ще|також|а|у мене|в мене)\s+)+",
+    re.IGNORECASE,
+)
+SEQUENCE_CONNECTOR = re.compile(
+    r"^(?:(?:а|і)\s+потім|потім|після\s+цього|далі)\b[\s,:-]*",
     re.IGNORECASE,
 )
 # «відпочити зробити лабораторну» — дві справи без коми: розрізаємо перед другим дієсловом
@@ -42,6 +53,41 @@ RULES = [
     (("трену", "спорт", "зал", "біг", "пробіж"), 60, "medium", 3, None, "leisure"),
     (("почитати", "читати", "книг", "подзвонити", "прогулян", "погуляти"), 30, "low", 3, None, "leisure"),
 ]
+# ЛР6: місце — після прийменника: назва з великої літери, адреса («вул. …») або типове місце.
+PLACE_NOUNS = (r"університет\w*|універ\w*|офіс\w*|корпус\w*|бібліотек\w*|бібліотец\w*|кав'ярн\w*|"
+               r"кафе|парк\w*|ТРЦ|лікарн\w*|поліклінік\w*|спортзал\w*")
+LOCATION = re.compile(
+    r"\s(?:в|у|на|біля)\s+(?P<loc>(?:вул\.?|вулиц\w+|просп\.?|проспект\w*|пл\.?)\s*\S.*"
+    r"|[A-ZА-ЯІЇЄҐ][\w'’.-]*.*|(?:" + PLACE_NOUNS + r")(?:\s.*)?)$"
+)
+AWAY_WORDS = ("купити", "магазин", "продукт", "аптек", "пошт", "лікар", "перукар", "банк")
+OUTDOOR_WORDS = ("пробіж", "біг", "прогулян", "погуляти", "велосипед", "футбол", "вигул", "на вулиці")
+
+
+def _venue_word(fragment: str) -> str:
+    """Слово закладу з фрази: «спортзал 60 хв» → «спортзал»."""
+    low = fragment.lower()
+    for keys, _term, _name in VENUE_TYPES:
+        for word in re.findall(r"[\w'’]+", low):
+            if any(word.startswith(k) or k in word for k in keys):
+                return word
+    return "спортзал" if re.search(r"\bзал", low) else fragment.strip()
+
+
+def _split_location(fragment: str) -> tuple[str | None, str]:
+    """«спортзал на Сихові» → («Сихові», «спортзал»). Час і хвилини в назву місця не потрапляють."""
+    m = LOCATION.search(fragment)
+    if not m:
+        return None, fragment
+    loc = MINUTES.sub("", SINGLE_TIME.sub("", TIME_RANGE.sub("", m["loc"]))).strip(" ,-–")
+    if len(loc) < 2:
+        return None, fragment
+    rest = fragment[: m.start()].strip()
+    if len(rest.split()) <= 1 and INFINITIVE.fullmatch(rest or "-"):
+        return loc[:100], fragment  # «зайти в Сільпо»: саме дієслово — погана назва, лишаємо фразу цілою
+    return loc[:100], rest
+
+
 FIXED_TITLES = (("пар", "Пари"), ("робот", "Робота"), ("зустріч", "Зустріч"))
 
 
@@ -57,6 +103,21 @@ def _hhmm(m: int) -> str:
 def _cap(text: str) -> str:
     text = text.strip(" -–")[:60]
     return text[:1].upper() + text[1:]
+
+
+def _strip_prefix(raw: str) -> tuple[str, bool]:
+    text = (raw or "").strip()
+    has_sequence = False
+    while True:
+        if m := SEQUENCE_CONNECTOR.match(text):
+            has_sequence = True
+            text = text[m.end():].strip()
+            continue
+        if m := FILLER.match(text):
+            text = text[m.end():].strip()
+            continue
+        break
+    return text, has_sequence
 
 
 def _fixed_task(fragment: str, m: re.Match) -> ExtractedTask | None:
@@ -78,17 +139,27 @@ def _fixed_task(fragment: str, m: re.Match) -> ExtractedTask | None:
 class MockExtractor:
     name = "mock"
 
-    async def extract(self, req: PlanRequest) -> ExtractionResult:
+    async def extract(self, query: ExtractionQuery) -> ExtractionResult:
         tasks: list[ExtractedTask] = []
         wake_time = sleep_time = None
         fragments = []
-        for raw in SPLIT.split(req.message):
+        for raw in SPLIT.split(query.message):
             fragments.extend(NEXT_VERB.split(raw or ""))
         for raw in fragments:
-            fragment = FILLER.sub("", (raw or "").strip())
+            fragment, has_sequence = _strip_prefix(raw)
             if len(fragment) < 3:
                 continue
+            location, fragment = _split_location(fragment)
             low = fragment.lower()
+            # «спортзал на Сихові»: заклад — спортзал, Сихів — лише район, біля якого шукати
+            area = None
+            if location and venue_for(fragment) and not venue_for(location):
+                area, location = location, _venue_word(fragment)
+            outdoor = any(k in low for k in OUTDOOR_WORDS)
+            away = location is None and any(k in low for k in AWAY_WORDS)
+            prev_task = tasks[-1] if has_sequence and tasks else None
+            if len(fragment) < 3:
+                continue
 
             # «Підйом 7:30» і «23:30 лягти спати» — це межі дня, а не справи
             single = SINGLE_TIME.search(fragment)
@@ -105,19 +176,26 @@ class MockExtractor:
                         continue
 
             if (m := TIME_RANGE.search(fragment)) and (task := _fixed_task(fragment, m)):
-                tasks.append(task)
+                tasks.append(task.model_copy(update={"location": location, "area": area, "outdoor": outdoor}))
                 continue
             rule = next((r for r in RULES if any(k in low for k in r[0])), None)
             if rule is None and not INFINITIVE.search(fragment):
                 continue  # схоже не на справу, а на просто фразу
             minutes, load, priority, earliest, category = rule[1:] if rule else (30, "medium", 2, None, "other")
+            after = None
+            if prev_task is not None:
+                if prev_task.type == "fixed" and prev_task.fixed_end:
+                    earliest = max(earliest, prev_task.fixed_end) if earliest else prev_task.fixed_end
+                else:
+                    after = prev_task.title
             if (mm := MINUTES.search(fragment)):
                 minutes = int(mm[1])
             title = _cap(MINUTES.sub("", SINGLE_TIME.sub("", fragment)))
             if any(t.title.lower() == title.lower() for t in tasks):
                 continue  # не дублюємо
             tasks.append(ExtractedTask(title=title, duration_min=minutes, type="flexible", load=load,
-                                       category=category, priority=priority, earliest=earliest))
+                                       category=category, priority=priority, earliest=earliest, after=after,
+                                       location=location, area=area, outdoor=outdoor, away=away))
         # дорога на роботу — впритул до першої фіксованої справи, додому — одразу після останньої
         fixed = [t for t in tasks if t.type == "fixed"]
         first_fixed = min((t.fixed_start for t in fixed), default=None)
@@ -132,13 +210,18 @@ class MockExtractor:
             elif t.type == "flexible" and "додому" in low and last_fixed:
                 tasks[i] = t.model_copy(update={"type": "fixed", "fixed_start": last_fixed,
                                                 "fixed_end": _hhmm(_min(last_fixed) + t.duration_min)})
-        home = max((t.fixed_end for t in tasks if t.type == "fixed"), default=None)
+        fixed_ends = {t.title.lower(): t.fixed_end for t in tasks if t.type == "fixed" and t.fixed_end}
+        for t in tasks:
+            if t.type == "flexible" and t.after and (end := fixed_ends.get(t.after.lower())):
+                t.earliest = max(t.earliest, end) if t.earliest else end
+                t.after = None
         for t in tasks:
             low = t.title.lower()
             if t.type != "flexible":
                 continue
             if any(k in low for k in ("снідан", "душ", "збори")):
-                t.earliest, t.deadline = wake_time, leave_home
+                t.earliest = max(t.earliest, wake_time) if (t.earliest and wake_time) else (t.earliest or wake_time)
+                t.deadline = leave_home
             elif "до сну" in low and sleep_time:
                 t.earliest, t.deadline = _hhmm(_min(sleep_time) - 40), sleep_time
         return ExtractionResult(tasks=tasks, advice="", wake_time=wake_time, sleep_time=sleep_time)

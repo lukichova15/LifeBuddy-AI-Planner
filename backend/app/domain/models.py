@@ -1,13 +1,21 @@
-"""Pydantic-моделі запитів, відповідей і проміжного результату AI."""
+"""Доменні моделі LifeBuddy: не залежать від FastAPI і формату HTTP-запиту.
+
+- ExtractionQuery / PlanInput / PlanResult — прості dataclass, якими обмінюються сервіс і провайдери.
+- ExtractedTask, ExtractionResult, ScheduledTask, PlanWarning, EnergyPoint — value objects на Pydantic:
+  Pydantic тут використовується як бібліотека нормалізації (обрізати тривалість, виправити категорію),
+  а не як HTTP-схема. Ці правила — частина домену: вони захищають планувальник від «дивної» відповіді AI.
+"""
 import re
+from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 Load = Literal["low", "medium", "high"]
 Category = Literal["food", "sleep", "rest", "work", "study", "chores", "commute", "hygiene", "leisure", "free", "other"]
 CATEGORIES = {"food", "sleep", "rest", "work", "study", "chores", "commute", "hygiene", "leisure", "free", "other"}
+HOME_WORDS = {"дім", "вдома", "дома", "додому", "home"}
 TIME_ERROR = "Час має бути у форматі ГГ:ХХ, наприклад 08:00"
 
 
@@ -21,13 +29,13 @@ def to_hhmm(minutes: int) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def _check_time(v: str | None) -> str | None:
+def check_time(v: str | None) -> str | None:
     if v is not None and not TIME_RE.match(v):
         raise ValueError(TIME_ERROR)
     return v
 
 
-def _check_fatigue_level(v: int | None) -> int | None:
+def check_fatigue_level(v: int | None) -> int | None:
     if v is not None and not 1 <= v <= 5:
         raise ValueError("Рівень втоми має бути від 1 до 5")
     return v
@@ -37,51 +45,32 @@ def _coerce_category(v):
     return v if v in CATEGORIES else "other"
 
 
-# ---------- POST /api/plan ----------
+# ---------- Вхід сценарію «скласти план» ----------
 
-class PlanRequest(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"examples": [{
-        "message": "Підйом 7:30, сніданок, душ, 20 хв дорога на роботу, робота 10:00-19:00, "
-                   "дорога додому, приготувати вечерю, зробити лабораторну, 23:30 лягти спати",
-        "fallback_day_start": "07:00",
-        "fallback_day_end": "23:00",
-    }]})
-
-    message: str = Field(..., description="Текст користувача природною мовою")
-    day_start: str | None = Field(None, description="Примусовий початок дня, ГГ:ХХ")
-    day_end: str | None = Field(None, description="Примусовий кінець дня, ГГ:ХХ")
-    fallback_day_start: str | None = Field(None, description="Час підйому з налаштувань — якщо в повідомленні його немає")
-    fallback_day_end: str | None = Field(None, description="Час сну з налаштувань — якщо в повідомленні його немає")
-    fatigue_level: int | None = Field(None, description="Самооцінка стану: 1 — виснажений, 5 — сповнений сил")
-
-    @field_validator("message")
-    @classmethod
-    def message_not_empty(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("Повідомлення не може бути порожнім")
-        if len(v) > 1000:
-            raise ValueError("Повідомлення задовге (максимум 1000 символів)")
-        return v
-
-    @field_validator("day_start", "day_end", "fallback_day_start", "fallback_day_end")
-    @classmethod
-    def valid_time(cls, v: str | None) -> str | None:
-        return _check_time(v)
-
-    @field_validator("fatigue_level")
-    @classmethod
-    def valid_fatigue_level(cls, v: int | None) -> int | None:
-        return _check_fatigue_level(v)
-
-    @model_validator(mode="after")
-    def check_order(self) -> "PlanRequest":
-        if self.day_start and self.day_end and to_minutes(self.day_start) >= to_minutes(self.day_end):
-            raise ValueError("Початок дня має бути раніше за кінець дня")
-        return self
+@dataclass(frozen=True)
+class ExtractionQuery:
+    """Те, що потрібно провайдеру AI: текст і (необов'язково) примусові межі дня."""
+    message: str
+    day_start: str | None = None
+    day_end: str | None = None
 
 
-# ---------- Що повертає AI (і mock) ----------
+@dataclass(frozen=True)
+class PlanInput:
+    """Вже перевірений запит на план (валідацію робить HTTP-схема PlanRequest)."""
+    message: str
+    day_start: str | None = None
+    day_end: str | None = None
+    fallback_day_start: str | None = None
+    fallback_day_end: str | None = None
+    fatigue_level: int | None = None
+    context: "PlanContextInput | None" = None  # ЛР6: необов'язковий контекст (дім, місто, транспорт, дата)
+
+    def to_query(self) -> ExtractionQuery:
+        return ExtractionQuery(message=self.message, day_start=self.day_start, day_end=self.day_end)
+
+
+# ---------- Що повертає провайдер AI ----------
 
 class ExtractedTask(BaseModel):
     title: str = Field(..., min_length=1, max_length=100)
@@ -95,6 +84,27 @@ class ExtractedTask(BaseModel):
     earliest: str | None = None  # «не раніше ніж», напр. вечеря не раніше 18:00
     deadline: str | None = None  # «закінчити не пізніше», напр. збори — до виходу з дому
     after: str | None = None  # назва справи, яка має бути перед цією (вечеря — після приготування)
+    # ЛР6: де відбувається справа (як написав користувач) і чи вона надворі. Задає AI або mock.
+    location: str | None = None
+    area: str | None = None  # район чи вулиця, якщо названі окремо від закладу («спортзал на Сихові» → «Сихів»)
+    outdoor: bool = False
+    away: bool = False  # поза домом, але конкретне місце не назване («купити продукти») → середній час дороги
+    # ЛР6: службове поле ContextService (не від AI): хвилини дороги туди й назад, вбудовані в справу.
+    # Така справа не ділиться на частини, а дорога не скорочується (див. scheduler).
+    travel_overhead_min: int = 0
+
+    @field_validator("location", "area", mode="before")
+    @classmethod
+    def clean_location(cls, v):
+        if not isinstance(v, str):
+            return None
+        v = " ".join(v.split())[:100]
+        return v if len(v) >= 2 and v.lower() not in HOME_WORDS else None
+
+    @field_validator("outdoor", "away", mode="before")
+    @classmethod
+    def coerce_outdoor(cls, v):
+        return bool(v) if v is not None else False
 
     @field_validator("category", mode="before")
     @classmethod
@@ -135,6 +145,9 @@ class ExtractionResult(BaseModel):
     advice: str = ""
     wake_time: str | None = None
     sleep_time: str | None = None
+    # Заповнює FallbackExtractor, коли відповів резервний провайдер. AI ці поля не задає.
+    provider: str | None = None
+    fallback_used: bool = False
 
     @field_validator("wake_time", "sleep_time", mode="before")
     @classmethod
@@ -163,7 +176,7 @@ class ScheduledTask(BaseModel):
     @field_validator("start", "end")
     @classmethod
     def valid_time(cls, v: str) -> str:
-        return _check_time(v)
+        return check_time(v)
 
 
 class PlanWarning(BaseModel):
@@ -176,60 +189,20 @@ class EnergyPoint(BaseModel):
     level: int
 
 
-class PlanResponse(BaseModel):
+@dataclass
+class PlanResult:
+    """Результат сценарію «скласти план» — до перетворення на HTTP-відповідь."""
     day_start: str
     day_end: str
     tasks: list[ScheduledTask]
-    unscheduled: list[str] = []  # залишено для сумісності; тепер завжди порожній
     warnings: list[PlanWarning]
     energy: list[EnergyPoint]
     advice: str
     provider: str
     processing_ms: int
+    fallback_used: bool = False
+    unscheduled: list[str] = field(default_factory=list)  # для сумісності контракту; завжди порожній
+    context: "ContextReport | None" = None  # ЛР6: заповнюється лише якщо в запиті був context
 
 
-# ---------- POST /api/analyze (після редагування плану користувачем) ----------
-
-class AnalyzeRequest(BaseModel):
-    day_start: str
-    day_end: str
-    tasks: list[ScheduledTask] = Field(..., max_length=100)
-    fatigue_level: int | None = Field(None, description="Самооцінка стану: 1 — виснажений, 5 — сповнений сил")
-
-    @field_validator("day_start", "day_end")
-    @classmethod
-    def valid_time(cls, v: str) -> str:
-        return _check_time(v)
-
-    @field_validator("fatigue_level")
-    @classmethod
-    def valid_fatigue_level(cls, v: int | None) -> int | None:
-        return _check_fatigue_level(v)
-
-
-class AnalyzeResponse(BaseModel):
-    warnings: list[PlanWarning]
-    energy: list[EnergyPoint]
-
-
-# ---------- GET /api/weather ----------
-
-class WeatherDay(BaseModel):
-    date: str
-    t_min: float
-    t_max: float
-    rain_probability: int
-    description: str
-
-
-class WeatherResponse(BaseModel):
-    city: str
-    current_temp: float
-    description: str
-    days: list[WeatherDay]
-    tip: str
-
-
-class ErrorResponse(BaseModel):
-    error: str
-    code: str
+from app.domain.context import ContextReport, PlanContextInput  # noqa: E402,F401  (для анотацій вище)

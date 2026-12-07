@@ -1,0 +1,41 @@
+{
+  "description": "ЛР6, варіант Б: 20 команд правки плану з очікуваними операціями. Ключові поля перевіряються точно; earliest/deadline — з допуском ±60 хв; title для add — за ключовим словом.",
+  "day_start": "07:00",
+  "day_end": "23:00",
+  "plan": [
+    {"title": "Сніданок", "start": "08:00", "end": "08:20", "type": "flexible", "load": "low", "category": "food"},
+    {"title": "Дорога: Корпус", "start": "08:40", "end": "09:00", "type": "fixed", "load": "low", "category": "commute"},
+    {"title": "Пари", "start": "09:00", "end": "12:00", "type": "fixed", "load": "high", "category": "study"},
+    {"title": "Дорога додому", "start": "12:00", "end": "12:20", "type": "fixed", "load": "low", "category": "commute"},
+    {"title": "Обід", "start": "12:30", "end": "13:10", "type": "flexible", "load": "low", "category": "food"},
+    {"title": "Лабораторна", "start": "13:30", "end": "15:00", "type": "flexible", "load": "high", "category": "study"},
+    {"title": "Дорога: Спортзал", "start": "15:30", "end": "16:00", "type": "flexible", "load": "low", "category": "commute"},
+    {"title": "Спортзал", "start": "16:00", "end": "17:00", "type": "flexible", "load": "medium", "category": "leisure"},
+    {"title": "Дорога додому", "start": "17:00", "end": "17:30", "type": "flexible", "load": "low", "category": "commute"},
+    {"title": "Прибрати кімнату", "start": "17:30", "end": "18:10", "type": "flexible", "load": "medium", "category": "chores"},
+    {"title": "Вечеря", "start": "18:30", "end": "19:05", "type": "flexible", "load": "low", "category": "food"},
+    {"title": "Почитати книгу", "start": "20:00", "end": "20:30", "type": "flexible", "load": "low", "category": "leisure"}
+  ],
+  "cases": [
+    {"id": "E01", "command": "перенеси спортзал на 19:30", "expected": [{"op": "move", "target": "Спортзал", "start": "19:30"}]},
+    {"id": "E02", "command": "видали книгу", "expected": [{"op": "delete", "target": "Почитати книгу"}]},
+    {"id": "E03", "command": "скороти прибирання до 20 хв", "expected": [{"op": "resize", "target": "Прибрати кімнату", "duration_min": 20}]},
+    {"id": "E04", "command": "скороти лабу на 15 хв", "expected": [{"op": "resize", "target": "Лабораторна", "delta_min": -15}]},
+    {"id": "E05", "command": "подовж обід на пів години", "expected": [{"op": "resize", "target": "Обід", "delta_min": 30}]},
+    {"id": "E06", "command": "додай дзвінок мамі на 15 хв о 21:00", "expected": [{"op": "add", "title": "мам", "duration_min": 15, "start": "21:00"}]},
+    {"id": "E07", "command": "перенеси зал на ранок", "expected": [{"op": "move", "target": "Спортзал", "deadline": "12:00"}]},
+    {"id": "E08", "command": "перенеси вечерю після спортзалу", "expected": [{"op": "move", "target": "Вечеря", "after": "Спортзал"}]},
+    {"id": "E09", "command": "видали книгу і перенеси зал на вечір", "expected": [{"op": "delete", "target": "Почитати книгу"}, {"op": "move", "target": "Спортзал", "earliest": "17:00"}]},
+    {"id": "E10", "command": "постав лабораторну на 7 вечора", "expected": [{"op": "move", "target": "Лабораторна", "start": "19:00"}]},
+    {"id": "E11", "command": "прибери прибирання з плану", "expected": [{"op": "delete", "target": "Прибрати кімнату"}]},
+    {"id": "E12", "command": "давай книгу пізніше, о 21:30", "expected": [{"op": "move", "target": "Почитати книгу", "start": "21:30"}]},
+    {"id": "E13", "command": "мені сьогодні не треба в зал", "expected": [{"op": "delete", "target": "Спортзал"}]},
+    {"id": "E14", "command": "зроби обід коротшим, хвилин 20", "expected": [{"op": "resize", "target": "Обід", "duration_min": 20}]},
+    {"id": "E15", "command": "перенеси пари на 10:00", "expected": [{"op": "move", "target": "Пари", "start": "10:00"}]},
+    {"id": "E16", "command": "додай прогулянку ввечері на 30 хв", "expected": [{"op": "add", "title": "прогул", "duration_min": 30, "earliest": "17:00"}]},
+    {"id": "E17", "command": "перенеси вечерю на 18:00", "expected": [{"op": "move", "target": "Вечеря", "start": "18:00"}]},
+    {"id": "E18", "command": "хочу морозиво", "expected": []},
+    {"id": "E19", "command": "яка завтра погода?", "expected": []},
+    {"id": "E20", "command": "скороти спортзал до 45 хвилин", "expected": [{"op": "resize", "target": "Спортзал", "duration_min": 45}]}
+  ]
+}

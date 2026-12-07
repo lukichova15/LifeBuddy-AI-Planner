@@ -1,0 +1,1169 @@
+{
+ "real_day": {
+  "request": {
+   "message": "Підйом 7:30, сніданок, душ, домашні справи, збори на роботу, 20 хв дорога на роботу, 9:00 - 10:30 англійська, робота  10:30-19:00, обід 12:30 - 13:00, онлайн пара 16:25-17:45, 20 хв дорога додому + зайти в продуктовий, приготувати вечерю поїсти, відпочити зробити лабораторну, домашні справи, книга, підготовка до сну 23:30 лягти спати"
+  },
+  "status": 200,
+  "response": {
+   "day_start": "07:30",
+   "day_end": "23:30",
+   "tasks": [
+    {
+     "title": "Сніданок",
+     "start": "07:30",
+     "end": "07:45",
+     "type": "flexible",
+     "load": "low",
+     "category": "food",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Душ",
+     "start": "07:45",
+     "end": "08:00",
+     "type": "flexible",
+     "load": "low",
+     "category": "hygiene",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Збори на роботу",
+     "start": "08:00",
+     "end": "08:15",
+     "type": "flexible",
+     "load": "low",
+     "category": "hygiene",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Домашні справи (1/2)",
+     "start": "08:15",
+     "end": "08:40",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Дорога на роботу",
+     "start": "08:40",
+     "end": "09:00",
+     "type": "fixed",
+     "load": "low",
+     "category": "commute",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Англійська",
+     "start": "09:00",
+     "end": "10:30",
+     "type": "fixed",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Робота",
+     "start": "10:30",
+     "end": "19:00",
+     "type": "fixed",
+     "load": "high",
+     "category": "work",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Обід",
+     "start": "12:30",
+     "end": "13:00",
+     "type": "fixed",
+     "load": "low",
+     "category": "food",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Пари",
+     "start": "16:25",
+     "end": "17:45",
+     "type": "fixed",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Дорога додому + зайти в продуктовий",
+     "start": "19:00",
+     "end": "19:20",
+     "type": "fixed",
+     "load": "low",
+     "category": "commute",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Відпочити",
+     "start": "19:20",
+     "end": "20:05",
+     "type": "flexible",
+     "load": "low",
+     "category": "rest",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Домашні справи (2/2)",
+     "start": "20:05",
+     "end": "20:20",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Приготувати вечерю поїсти",
+     "start": "20:20",
+     "end": "20:55",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Зробити лабораторну",
+     "start": "20:55",
+     "end": "22:25",
+     "type": "flexible",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Книга (1/2)",
+     "start": "22:25",
+     "end": "22:40",
+     "type": "flexible",
+     "load": "low",
+     "category": "leisure",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "22:40",
+     "end": "22:50",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Підготовка до сну",
+     "start": "22:50",
+     "end": "23:05",
+     "type": "flexible",
+     "load": "low",
+     "category": "hygiene",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Книга (2/2)",
+     "start": "23:05",
+     "end": "23:20",
+     "type": "flexible",
+     "load": "low",
+     "category": "leisure",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "23:20",
+     "end": "23:30",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    }
+   ],
+   "unscheduled": [],
+   "warnings": [
+    {
+     "level": "critical",
+     "text": "Розумової праці 11 год — це дуже виснажливо. Подумай, що можна перенести."
+    },
+    {
+     "level": "warning",
+     "text": "Прогноз: енергія впаде до 26% близько 22:30. Заплануй перед цим перерву або щось легше."
+    }
+   ],
+   "energy": [
+    {
+     "time": "07:30",
+     "level": 100
+    },
+    {
+     "time": "08:00",
+     "level": 100
+    },
+    {
+     "time": "08:30",
+     "level": 99
+    },
+    {
+     "time": "09:00",
+     "level": 98
+    },
+    {
+     "time": "09:30",
+     "level": 94
+    },
+    {
+     "time": "10:00",
+     "level": 90
+    },
+    {
+     "time": "10:30",
+     "level": 86
+    },
+    {
+     "time": "11:00",
+     "level": 82
+    },
+    {
+     "time": "11:30",
+     "level": 78
+    },
+    {
+     "time": "12:00",
+     "level": 74
+    },
+    {
+     "time": "12:30",
+     "level": 70
+    },
+    {
+     "time": "13:00",
+     "level": 75
+    },
+    {
+     "time": "13:30",
+     "level": 71
+    },
+    {
+     "time": "14:00",
+     "level": 67
+    },
+    {
+     "time": "14:30",
+     "level": 63
+    },
+    {
+     "time": "15:00",
+     "level": 59
+    },
+    {
+     "time": "15:30",
+     "level": 55
+    },
+    {
+     "time": "16:00",
+     "level": 51
+    },
+    {
+     "time": "16:30",
+     "level": 47
+    },
+    {
+     "time": "17:00",
+     "level": 44
+    },
+    {
+     "time": "17:30",
+     "level": 40
+    },
+    {
+     "time": "18:00",
+     "level": 36
+    },
+    {
+     "time": "18:30",
+     "level": 32
+    },
+    {
+     "time": "19:00",
+     "level": 28
+    },
+    {
+     "time": "19:30",
+     "level": 31
+    },
+    {
+     "time": "20:00",
+     "level": 40
+    },
+    {
+     "time": "20:30",
+     "level": 40
+    },
+    {
+     "time": "21:00",
+     "level": 37
+    },
+    {
+     "time": "21:30",
+     "level": 33
+    },
+    {
+     "time": "22:00",
+     "level": 30
+    },
+    {
+     "time": "22:30",
+     "level": 26
+    },
+    {
+     "time": "23:00",
+     "level": 27
+    },
+    {
+     "time": "23:30",
+     "level": 28
+    }
+   ],
+   "advice": "План готовий. Не забувай про відпочинок!",
+   "provider": "mock"
+  }
+ },
+ "real_day_tired": {
+  "request": {
+   "message": "Підйом 7:30, сніданок, душ, домашні справи, збори на роботу, 20 хв дорога на роботу, 9:00 - 10:30 англійська, робота  10:30-19:00, обід 12:30 - 13:00, онлайн пара 16:25-17:45, 20 хв дорога додому + зайти в продуктовий, приготувати вечерю поїсти, відпочити зробити лабораторну, домашні справи, книга, підготовка до сну 23:30 лягти спати",
+   "fatigue_level": 2
+  },
+  "status": 200,
+  "response": {
+   "day_start": "07:30",
+   "day_end": "23:30",
+   "tasks": [
+    {
+     "title": "Сніданок",
+     "start": "07:30",
+     "end": "07:45",
+     "type": "flexible",
+     "load": "low",
+     "category": "food",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Душ",
+     "start": "07:45",
+     "end": "08:00",
+     "type": "flexible",
+     "load": "low",
+     "category": "hygiene",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Збори на роботу",
+     "start": "08:00",
+     "end": "08:15",
+     "type": "flexible",
+     "load": "low",
+     "category": "hygiene",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Домашні справи (1/2)",
+     "start": "08:15",
+     "end": "08:40",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Дорога на роботу",
+     "start": "08:40",
+     "end": "09:00",
+     "type": "fixed",
+     "load": "low",
+     "category": "commute",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Англійська",
+     "start": "09:00",
+     "end": "10:30",
+     "type": "fixed",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Робота",
+     "start": "10:30",
+     "end": "19:00",
+     "type": "fixed",
+     "load": "high",
+     "category": "work",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Обід",
+     "start": "12:30",
+     "end": "13:00",
+     "type": "fixed",
+     "load": "low",
+     "category": "food",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Пари",
+     "start": "16:25",
+     "end": "17:45",
+     "type": "fixed",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Дорога додому + зайти в продуктовий",
+     "start": "19:00",
+     "end": "19:20",
+     "type": "fixed",
+     "load": "low",
+     "category": "commute",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Відпочити",
+     "start": "19:20",
+     "end": "20:05",
+     "type": "flexible",
+     "load": "low",
+     "category": "rest",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Домашні справи (2/2)",
+     "start": "20:05",
+     "end": "20:20",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Приготувати вечерю поїсти",
+     "start": "20:20",
+     "end": "20:55",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Зробити лабораторну",
+     "start": "20:55",
+     "end": "22:25",
+     "type": "flexible",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Книга (1/2)",
+     "start": "22:25",
+     "end": "22:40",
+     "type": "flexible",
+     "load": "low",
+     "category": "leisure",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "22:40",
+     "end": "22:50",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Підготовка до сну",
+     "start": "22:50",
+     "end": "23:05",
+     "type": "flexible",
+     "load": "low",
+     "category": "hygiene",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Книга (2/2)",
+     "start": "23:05",
+     "end": "23:20",
+     "type": "flexible",
+     "load": "low",
+     "category": "leisure",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "23:20",
+     "end": "23:30",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    }
+   ],
+   "unscheduled": [],
+   "warnings": [
+    {
+     "level": "critical",
+     "text": "Розумової праці 11 год — це дуже виснажливо. Подумай, що можна перенести."
+    },
+    {
+     "level": "warning",
+     "text": "Прогноз: енергія впаде до 0% близько 22:30. Заплануй перед цим перерву або щось легше."
+    },
+    {
+     "level": "info",
+     "text": "Самооцінка стану 2/5: бережи сили, дотримуйся перерв і не перевантажуй день."
+    }
+   ],
+   "energy": [
+    {
+     "time": "07:30",
+     "level": 85
+    },
+    {
+     "time": "08:00",
+     "level": 87
+    },
+    {
+     "time": "08:30",
+     "level": 86
+    },
+    {
+     "time": "09:00",
+     "level": 84
+    },
+    {
+     "time": "09:30",
+     "level": 80
+    },
+    {
+     "time": "10:00",
+     "level": 75
+    },
+    {
+     "time": "10:30",
+     "level": 71
+    },
+    {
+     "time": "11:00",
+     "level": 66
+    },
+    {
+     "time": "11:30",
+     "level": 62
+    },
+    {
+     "time": "12:00",
+     "level": 57
+    },
+    {
+     "time": "12:30",
+     "level": 53
+    },
+    {
+     "time": "13:00",
+     "level": 57
+    },
+    {
+     "time": "13:30",
+     "level": 53
+    },
+    {
+     "time": "14:00",
+     "level": 49
+    },
+    {
+     "time": "14:30",
+     "level": 44
+    },
+    {
+     "time": "15:00",
+     "level": 40
+    },
+    {
+     "time": "15:30",
+     "level": 35
+    },
+    {
+     "time": "16:00",
+     "level": 31
+    },
+    {
+     "time": "16:30",
+     "level": 26
+    },
+    {
+     "time": "17:00",
+     "level": 22
+    },
+    {
+     "time": "17:30",
+     "level": 17
+    },
+    {
+     "time": "18:00",
+     "level": 13
+    },
+    {
+     "time": "18:30",
+     "level": 8
+    },
+    {
+     "time": "19:00",
+     "level": 4
+    },
+    {
+     "time": "19:30",
+     "level": 6
+    },
+    {
+     "time": "20:00",
+     "level": 15
+    },
+    {
+     "time": "20:30",
+     "level": 15
+    },
+    {
+     "time": "21:00",
+     "level": 13
+    },
+    {
+     "time": "21:30",
+     "level": 8
+    },
+    {
+     "time": "22:00",
+     "level": 4
+    },
+    {
+     "time": "22:30",
+     "level": 0
+    },
+    {
+     "time": "23:00",
+     "level": 1
+    },
+    {
+     "time": "23:30",
+     "level": 2
+    }
+   ],
+   "advice": "План готовий. Не забувай про відпочинок!",
+   "provider": "mock"
+  }
+ },
+ "valid_short": {
+  "request": {
+   "message": "Завтра пари з 9 до 14. Купити продукти, прибрати кімнату і підготуватись до контрольної"
+  },
+  "status": 200,
+  "response": {
+   "day_start": "07:00",
+   "day_end": "23:00",
+   "tasks": [
+    {
+     "title": "Купити продукти",
+     "start": "07:00",
+     "end": "07:30",
+     "type": "flexible",
+     "load": "low",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Прибрати кімнату",
+     "start": "07:30",
+     "end": "08:10",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Підготуватись до контрольної",
+     "start": "08:10",
+     "end": "08:45",
+     "type": "flexible",
+     "load": "medium",
+     "category": "chores",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "08:45",
+     "end": "09:00",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Пари",
+     "start": "09:00",
+     "end": "14:00",
+     "type": "fixed",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "14:00",
+     "end": "23:00",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    }
+   ],
+   "unscheduled": [],
+   "warnings": [
+    {
+     "level": "critical",
+     "text": "У плані немає жодного прийому їжі. Додай хоча б сніданок і вечерю."
+    }
+   ],
+   "energy": [
+    {
+     "time": "07:00",
+     "level": 100
+    },
+    {
+     "time": "07:30",
+     "level": 99
+    },
+    {
+     "time": "08:00",
+     "level": 98
+    },
+    {
+     "time": "08:30",
+     "level": 96
+    },
+    {
+     "time": "09:00",
+     "level": 97
+    },
+    {
+     "time": "09:30",
+     "level": 93
+    },
+    {
+     "time": "10:00",
+     "level": 89
+    },
+    {
+     "time": "10:30",
+     "level": 85
+    },
+    {
+     "time": "11:00",
+     "level": 81
+    },
+    {
+     "time": "11:30",
+     "level": 77
+    },
+    {
+     "time": "12:00",
+     "level": 73
+    },
+    {
+     "time": "12:30",
+     "level": 69
+    },
+    {
+     "time": "13:00",
+     "level": 66
+    },
+    {
+     "time": "13:30",
+     "level": 62
+    },
+    {
+     "time": "14:00",
+     "level": 58
+    },
+    {
+     "time": "14:30",
+     "level": 61
+    },
+    {
+     "time": "15:00",
+     "level": 65
+    },
+    {
+     "time": "15:30",
+     "level": 69
+    },
+    {
+     "time": "16:00",
+     "level": 72
+    },
+    {
+     "time": "16:30",
+     "level": 76
+    },
+    {
+     "time": "17:00",
+     "level": 79
+    },
+    {
+     "time": "17:30",
+     "level": 83
+    },
+    {
+     "time": "18:00",
+     "level": 87
+    },
+    {
+     "time": "18:30",
+     "level": 90
+    },
+    {
+     "time": "19:00",
+     "level": 94
+    },
+    {
+     "time": "19:30",
+     "level": 97
+    },
+    {
+     "time": "20:00",
+     "level": 100
+    },
+    {
+     "time": "20:30",
+     "level": 100
+    },
+    {
+     "time": "21:00",
+     "level": 100
+    },
+    {
+     "time": "21:30",
+     "level": 100
+    },
+    {
+     "time": "22:00",
+     "level": 100
+    },
+    {
+     "time": "22:30",
+     "level": 100
+    },
+    {
+     "time": "23:00",
+     "level": 100
+    }
+   ],
+   "advice": "План готовий. Не забувай про відпочинок!",
+   "provider": "mock"
+  }
+ },
+ "sequence": {
+  "request": {
+   "message": "Пари з 14 до 16, потім зустрітись з друзями",
+   "fallback_day_start": "08:00",
+   "fallback_day_end": "22:30"
+  },
+  "status": 200,
+  "response": {
+   "day_start": "08:00",
+   "day_end": "22:30",
+   "tasks": [
+    {
+     "title": "Вільний час",
+     "start": "08:00",
+     "end": "14:00",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Пари",
+     "start": "14:00",
+     "end": "16:00",
+     "type": "fixed",
+     "load": "high",
+     "category": "study",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Зустрітись з друзями",
+     "start": "16:00",
+     "end": "16:30",
+     "type": "flexible",
+     "load": "medium",
+     "category": "other",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    },
+    {
+     "title": "Вільний час",
+     "start": "16:30",
+     "end": "22:30",
+     "type": "rest",
+     "load": "low",
+     "category": "free",
+     "compressed": false,
+     "original_duration": null,
+     "overflow": false
+    }
+   ],
+   "unscheduled": [],
+   "warnings": [
+    {
+     "level": "critical",
+     "text": "У плані немає жодного прийому їжі. Додай хоча б сніданок і вечерю."
+    }
+   ],
+   "energy": [
+    {
+     "time": "08:00",
+     "level": 100
+    },
+    {
+     "time": "08:30",
+     "level": 100
+    },
+    {
+     "time": "09:00",
+     "level": 100
+    },
+    {
+     "time": "09:30",
+     "level": 100
+    },
+    {
+     "time": "10:00",
+     "level": 100
+    },
+    {
+     "time": "10:30",
+     "level": 100
+    },
+    {
+     "time": "11:00",
+     "level": 100
+    },
+    {
+     "time": "11:30",
+     "level": 100
+    },
+    {
+     "time": "12:00",
+     "level": 100
+    },
+    {
+     "time": "12:30",
+     "level": 100
+    },
+    {
+     "time": "13:00",
+     "level": 100
+    },
+    {
+     "time": "13:30",
+     "level": 100
+    },
+    {
+     "time": "14:00",
+     "level": 100
+    },
+    {
+     "time": "14:30",
+     "level": 96
+    },
+    {
+     "time": "15:00",
+     "level": 92
+    },
+    {
+     "time": "15:30",
+     "level": 88
+    },
+    {
+     "time": "16:00",
+     "level": 84
+    },
+    {
+     "time": "16:30",
+     "level": 83
+    },
+    {
+     "time": "17:00",
+     "level": 86
+    },
+    {
+     "time": "17:30",
+     "level": 90
+    },
+    {
+     "time": "18:00",
+     "level": 93
+    },
+    {
+     "time": "18:30",
+     "level": 97
+    },
+    {
+     "time": "19:00",
+     "level": 100
+    },
+    {
+     "time": "19:30",
+     "level": 100
+    },
+    {
+     "time": "20:00",
+     "level": 100
+    },
+    {
+     "time": "20:30",
+     "level": 100
+    },
+    {
+     "time": "21:00",
+     "level": 100
+    },
+    {
+     "time": "21:30",
+     "level": 100
+    },
+    {
+     "time": "22:00",
+     "level": 100
+    },
+    {
+     "time": "22:30",
+     "level": 100
+    }
+   ],
+   "advice": "План готовий. Не забувай про відпочинок!",
+   "provider": "mock"
+  }
+ },
+ "no_tasks": {
+  "request": {
+   "message": "мені сьогодні сумно"
+  },
+  "status": 200,
+  "response": {
+   "day_start": "07:00",
+   "day_end": "23:00",
+   "tasks": [],
+   "unscheduled": [],
+   "warnings": [],
+   "energy": [],
+   "advice": "Не вдалося знайти в повідомленні конкретних справ. Опишіть, що потрібно зробити, наприклад: «купити продукти, прибрати кімнату».",
+   "provider": "mock"
+  }
+ }
+}

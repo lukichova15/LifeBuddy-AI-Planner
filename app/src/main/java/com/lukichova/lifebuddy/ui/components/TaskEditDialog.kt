@@ -59,6 +59,7 @@ fun TaskEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
+                    colors = buddyFieldColors(),
                     value = title,
                     onValueChange = { if (it.length <= 100) title = it },
                     label = { Text("Назва") },
